@@ -278,7 +278,7 @@ These secrets must be configured in GitHub repository settings → Secrets and v
 |---|---|---|
 | `AWS_ACCESS_KEY_ID` | `ai-service.yml`, `infra.yml` | AWS authentication for ECR push and ECS deploy |
 | `AWS_SECRET_ACCESS_KEY` | `ai-service.yml`, `infra.yml` | AWS authentication |
-| `AWS_REGION` | `ai-service.yml`, `infra.yml` | Target AWS region (us-east-1) |
+| `AWS_REGION` | `ai-service.yml`, `infra.yml` | Target AWS region (us-east-2) |
 | `VERCEL_TOKEN` | `nextjs.yml` | Vercel deployment authentication |
 | `VERCEL_ORG_ID` | `nextjs.yml` | Vercel organization identifier |
 | `VERCEL_PROJECT_ID` | `nextjs.yml` | Vercel project identifier |

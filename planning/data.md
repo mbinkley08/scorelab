@@ -31,6 +31,7 @@ Prisma is the ORM for all database access from the Next.js application.
 - **Schema as the source of truth:** `schema.prisma` defines all models, relationships, and constraints. The database schema is always derived from it — never modified manually.
 - **Type safety end-to-end:** Prisma generates TypeScript types from the schema. Any query that references a non-existent field fails at compile time, not at runtime.
 - **Migration discipline:** All schema changes go through `prisma migrate dev` (local) → committed migration file → `prisma migrate deploy` (CI/staging/production). No manual `ALTER TABLE` statements ever.
+- **Prisma 7 driver adapter:** Prisma 7 no longer reads `DATABASE_URL` implicitly at runtime. The client requires `@prisma/adapter-pg` — the connection string is passed explicitly via `new PrismaPg({ connectionString: process.env.DATABASE_URL })`. The CLI (migrate, generate, studio) reads from `prisma.config.ts`. See `planning/learnings/prisma-7-breaking-changes.md`.
 - **No raw SQL in application code** except for analytics aggregation queries where Prisma's query builder would produce less readable SQL than the raw query. Raw queries still use parameterized inputs — no string interpolation.
 
 ---
@@ -371,7 +372,7 @@ When a parent requests account deletion:
 
 ### Data Residency
 
-All data is stored in AWS `us-east-1` (N. Virginia). No cross-region replication in V1. This is noted in the privacy policy.
+All data is stored in AWS `us-east-2` (Ohio). No cross-region replication in V1. This is noted in the privacy policy.
 
 ---
 

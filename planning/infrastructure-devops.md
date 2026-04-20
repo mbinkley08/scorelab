@@ -238,7 +238,7 @@ Terraform state is stored in S3 with DynamoDB locking:
 ```
 S3 bucket:    scorelab-terraform-state
 DynamoDB:     scorelab-terraform-locks
-Region:       us-east-1
+Region:       us-east-2
 ```
 
 The S3 bucket and DynamoDB table are created manually once as a bootstrap step and are never managed by Terraform itself.

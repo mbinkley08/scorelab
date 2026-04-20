@@ -258,7 +258,7 @@ ScoreLab does not collect health information. HIPAA does not apply.
 
 ### GDPR
 
-GDPR applies to processing personal data of EU residents. ScoreLab V1 is marketed to US residents, hosted in US data centers (AWS us-east-1), and does not actively solicit EU users.
+GDPR applies to processing personal data of EU residents. ScoreLab V1 is marketed to US residents, hosted in US data centers (AWS us-east-2), and does not actively solicit EU users.
 
 **Practical approach for V1:** Add a statement to the Privacy Policy that the service is designed for US residents and that data is stored in the United States.
 

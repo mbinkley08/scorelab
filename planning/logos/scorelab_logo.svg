@@ -1,0 +1,16 @@
+<svg width="800" height="400" viewBox="0 0 800 400" xmlns="http://www.w3.org/2000/svg">
+  <rect width="800" height="400" fill="#ffffff"/>
+
+  <!-- Periodic tile mark -->
+  <rect x="80" y="80" width="160" height="170" rx="10" fill="#14532D" stroke="#16A34A" stroke-width="2.5"/>
+  <!-- Atomic number -->
+  <text x="100" y="113" font-family="'Courier New', monospace" font-size="18" fill="#4ADE80" font-weight="400">26</text>
+  <!-- SL symbol -->
+  <text x="160" y="204" text-anchor="middle" font-family="Georgia, serif" font-size="68" font-weight="700" fill="#ffffff" letter-spacing="-2">SL</text>
+  <!-- Element name -->
+  <text x="160" y="234" text-anchor="middle" font-family="'Courier New', monospace" font-size="13" fill="#4ADE80" letter-spacing="3">SCORELAB</text>
+
+  <!-- Wordmark -->
+  <text x="272" y="170" font-family="Georgia, serif" font-size="62" font-weight="700" fill="#14532D" letter-spacing="-1.5">Score</text>
+  <text x="272" y="238" font-family="Georgia, serif" font-size="62" font-weight="400" fill="#16A34A" letter-spacing="1">Lab</text>
+</svg>

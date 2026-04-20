@@ -28,6 +28,7 @@ The critical path runs through auth → assessment engine → content delivery �
   - **Important:** Stripe can be configured and tested in Phase 0 using Stripe test mode. Live payment collection requires the business to be legally registered first — see legal note below.
 - **Legal prerequisite — Florida business registration:** Before the platform accepts real payments, the business must be registered with the Florida Division of Corporations (sunbiz.org). This is a legal requirement for collecting money as a business entity in Florida. Complete this before switching Stripe from test mode to live mode. Budget ~1–2 weeks for state processing time.
 - `.env` and `.env.example` at repo root; all secrets in Secrets Manager pattern documented
+- **GitHub Actions secrets — add when ready:** Once Vercel is connected and the Terraform ECR repo is created, add these secrets to the repo: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (from Vercel project settings), and `ECR_REGISTRY` (the ECR registry URL output from Terraform)
 - Landing / marketing page: what ScoreLab is, what it costs, sign-up CTA
 - AWS infrastructure provisioned via Terraform: RDS, ECS Fargate (Next.js + Python), ElastiCache Redis, S3, CloudFront, ALB, Secrets Manager, ACM
 - Staging environment live on AWS; production environment configured but not yet public

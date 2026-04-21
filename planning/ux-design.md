@@ -361,3 +361,21 @@ Every page that fetches data has three states designed: loading, empty, and popu
 - Progress before first practice test: "Complete a practice test to see your progress over time"
 
 **Error states:** Clear message, suggested next action, and a way to retry. Never just "Something went wrong."
+
+---
+
+## Subscription / Pricing Page Notes
+
+### PREMIUM tier — emphasize the AI savings
+
+When displaying PREMIUM on the pricing/tier selection page, always call out that AI is included for only $25 (vs. $35 standalone). The framing should make the value obvious at a glance:
+
+> **PREMIUM** — Everything in COACH, plus AI Voice Tutor for just $25/mo more (save $10 vs. buying separately)
+
+The $25 AI add-on price and the $10 savings figure should be visually prominent — not buried in a feature list. A parent comparing COACH ($150/mo default) to PREMIUM ($175/mo default) should immediately understand they're getting the AI tutor for $10 less than it costs standalone.
+
+### COACH and PREMIUM — session count selector
+
+The session count selector (1–16 sessions/month) should be a prominent part of the tier card, not a post-checkout setting. The parent should see the price update in real time as they adjust the slider or stepper. Default to 5 sessions. Display the per-month total price clearly as the count changes.
+
+Rollover note (shown near the selector): *"Unused sessions carry over for up to one month."*

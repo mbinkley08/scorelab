@@ -1,0 +1,434 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  PARENT
+  TUTOR
+  ADMIN
+}
+
+enum SubscriptionTier {
+  FREE
+  CORE
+  AI
+  COACH
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  PAST_DUE
+  INCOMPLETE
+}
+
+enum TestName {
+  ACT
+  SAT
+}
+
+enum SectionName {
+  MATH
+  ENGLISH
+  READING
+  SCIENCE
+  WRITING
+}
+
+enum AttemptType {
+  DIAGNOSTIC
+  PRACTICE
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
+
+enum SessionStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELED
+}
+
+enum AiSessionStatus {
+  ACTIVE
+  COMPLETED
+  RATE_LIMITED
+  ABANDONED
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+}
+
+enum Difficulty {
+  ONE
+  TWO
+  THREE
+  FOUR
+  FIVE
+}
+
+// ─── Users & Accounts ────────────────────────────────────────────────────────
+
+model User {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  googleId    String   @unique
+  name        String
+  role        Role     @default(PARENT)
+  countryCode String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  studentProfiles  StudentProfile[]
+  subscriptions    Subscription[]
+  sentMessages     Message[]          @relation("SentMessages")
+  tutorSessions    ScheduledSession[] @relation("TutorSessions")
+  uploadedVideos   Video[]
+
+  @@index([email])
+  @@index([googleId])
+  @@map("users")
+}
+
+// COPPA: no email, no last name, no profile photo for students.
+// All communication routes through the parent account.
+model StudentProfile {
+  id           String   @id @default(cuid())
+  parentUserId String
+  firstName    String
+  dateOfBirth  DateTime
+  gradeLevel   Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  parent          User               @relation(fields: [parentUserId], references: [id], onDelete: Cascade)
+  testEnrollments TestEnrollment[]
+  testAttempts    TestAttempt[]
+  videoViews      VideoView[]
+  messageThreads  MessageThread[]
+  aiSessions      AiSession[]
+  sessions        ScheduledSession[]
+
+  @@index([parentUserId])
+  @@map("student_profiles")
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String
+  tier                 SubscriptionTier
+  status               SubscriptionStatus
+  stripeSubscriptionId String?            @unique
+  stripeCustomerId     String?
+  currentPeriodEnd     DateTime?
+  // COACH and PREMIUM only: sessions purchased per billing cycle
+  sessionsPerMonth     Int?
+  // COACH and PREMIUM only: remaining sessions including rollover (capped at 2x sessionsPerMonth)
+  sessionsRemaining    Int?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([stripeSubscriptionId])
+  @@map("subscriptions")
+}
+
+// ─── Test Structure (static / seeded content) ────────────────────────────────
+
+model Test {
+  id          String   @id @default(cuid())
+  name        TestName @unique
+  displayName String
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  sections    TestSection[]
+  enrollments TestEnrollment[]
+  attempts    TestAttempt[]
+  videos      Video[]
+
+  @@map("tests")
+}
+
+model TestSection {
+  id               String      @id @default(cuid())
+  testId           String
+  name             SectionName
+  displayName      String
+  timeLimitMinutes Int
+  questionCount    Int
+  createdAt        DateTime    @default(now())
+
+  test      Test       @relation(fields: [testId], references: [id])
+  domains   Domain[]
+  questions Question[]
+  videos    Video[]
+
+  @@unique([testId, name])
+  @@index([testId])
+  @@map("test_sections")
+}
+
+model Domain {
+  id            String   @id @default(cuid())
+  testSectionId String
+  name          String
+  createdAt     DateTime @default(now())
+
+  testSection TestSection @relation(fields: [testSectionId], references: [id])
+  questions   Question[]
+  videos      Video[]
+
+  @@index([testSectionId])
+  @@map("domains")
+}
+
+model Question {
+  id            String     @id @default(cuid())
+  testSectionId String
+  domainId      String
+  questionType  String
+  body          String     @db.Text
+  explanation   String     @db.Text
+  difficulty    Difficulty
+  active        Boolean    @default(true)
+  createdAt     DateTime   @default(now())
+
+  testSection    TestSection    @relation(fields: [testSectionId], references: [id])
+  domain         Domain         @relation(fields: [domainId], references: [id])
+  answerChoices  AnswerChoice[]
+  studentAnswers StudentAnswer[]
+
+  @@index([testSectionId])
+  @@index([domainId])
+  @@index([testSectionId, domainId])
+  @@map("questions")
+}
+
+model AnswerChoice {
+  id           String  @id @default(cuid())
+  questionId   String
+  choiceLetter String
+  body         String  @db.Text
+  isCorrect    Boolean
+
+  question       Question        @relation(fields: [questionId], references: [id])
+  studentAnswers StudentAnswer[]
+
+  @@unique([questionId, choiceLetter])
+  @@index([questionId])
+  @@map("answer_choices")
+}
+
+// ─── Enrollments & Assessments ───────────────────────────────────────────────
+
+model TestEnrollment {
+  id                    String    @id @default(cuid())
+  studentProfileId      String
+  testId                String
+  enrolledAt            DateTime  @default(now())
+  diagnosticCompletedAt DateTime?
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  test           Test           @relation(fields: [testId], references: [id])
+
+  @@unique([studentProfileId, testId])
+  @@index([studentProfileId])
+  @@map("test_enrollments")
+}
+
+model TestAttempt {
+  id               String        @id @default(cuid())
+  studentProfileId String
+  testId           String
+  attemptType      AttemptType
+  status           AttemptStatus @default(IN_PROGRESS)
+  startedAt        DateTime      @default(now())
+  completedAt      DateTime?
+  compositeScore   Float?
+  sectionScores    Json?
+
+  studentProfile StudentProfile  @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  test           Test             @relation(fields: [testId], references: [id])
+  studentAnswers StudentAnswer[]
+
+  @@index([studentProfileId])
+  @@index([studentProfileId, testId])
+  @@index([studentProfileId, testId, attemptType])
+  @@map("test_attempts")
+}
+
+// Immutable — no UPDATE or DELETE permitted at any layer.
+// Enforced by Prisma extension in lib/db.ts and a database-level trigger.
+model StudentAnswer {
+  id               String   @id @default(cuid())
+  attemptId        String
+  questionId       String
+  selectedChoiceId String
+  isCorrect        Boolean
+  timeSpentSeconds Int
+  answeredAt       DateTime @default(now())
+
+  attempt        TestAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question       Question     @relation(fields: [questionId], references: [id])
+  selectedChoice AnswerChoice @relation(fields: [selectedChoiceId], references: [id])
+
+  @@unique([attemptId, questionId])
+  @@index([attemptId])
+  @@index([attemptId, questionId])
+  @@map("student_answers")
+}
+
+// ─── Content & Communication ─────────────────────────────────────────────────
+
+model Video {
+  id                 String    @id @default(cuid())
+  title              String
+  description        String    @db.Text
+  tutorUserId        String
+  testId             String?
+  testSectionId      String?
+  domainId           String?
+  cloudflareStreamId String    @unique
+  durationSeconds    Int
+  publishedAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  tutor       User         @relation(fields: [tutorUserId], references: [id])
+  test        Test?        @relation(fields: [testId], references: [id])
+  testSection TestSection? @relation(fields: [testSectionId], references: [id])
+  domain      Domain?      @relation(fields: [domainId], references: [id])
+  videoViews  VideoView[]
+
+  @@index([testId])
+  @@index([testSectionId])
+  @@index([domainId])
+  @@index([publishedAt])
+  @@map("videos")
+}
+
+model VideoView {
+  id               String   @id @default(cuid())
+  videoId          String
+  studentProfileId String
+  viewedAt         DateTime @default(now())
+  percentWatched   Int
+
+  video          Video          @relation(fields: [videoId], references: [id])
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+
+  @@index([videoId])
+  @@index([studentProfileId])
+  @@map("video_views")
+}
+
+model MessageThread {
+  id               String   @id @default(cuid())
+  studentProfileId String
+  subject          String?
+  createdAt        DateTime @default(now())
+  lastMessageAt    DateTime @default(now())
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  messages       Message[]
+
+  @@index([studentProfileId])
+  @@map("message_threads")
+}
+
+// Immutable — no UPDATE or DELETE permitted at any layer.
+// Enforced by Prisma extension in lib/db.ts and a database-level trigger.
+model Message {
+  id               String   @id @default(cuid())
+  threadId         String
+  senderUserId     String
+  studentProfileId String
+  body             String   @db.Text
+  sentAt           DateTime @default(now())
+
+  thread  MessageThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender  User          @relation("SentMessages", fields: [senderUserId], references: [id])
+
+  @@index([threadId])
+  @@index([studentProfileId])
+  @@index([sentAt])
+  @@map("messages")
+}
+
+// ─── Scheduling ──────────────────────────────────────────────────────────────
+
+model ScheduledSession {
+  id               String        @id @default(cuid())
+  studentProfileId String
+  tutorUserId      String
+  scheduledAt      DateTime
+  durationMinutes  Int
+  teamsLink        String
+  status           SessionStatus @default(SCHEDULED)
+  tutorNotes       String?       @db.Text
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  tutor          User           @relation("TutorSessions", fields: [tutorUserId], references: [id])
+
+  @@index([studentProfileId])
+  @@index([tutorUserId])
+  @@index([studentProfileId, scheduledAt])
+  @@index([scheduledAt])
+  @@map("scheduled_sessions")
+}
+
+// ─── AI Sessions ─────────────────────────────────────────────────────────────
+
+model AiSession {
+  id                 String          @id @default(cuid())
+  studentProfileId   String
+  status             AiSessionStatus @default(ACTIVE)
+  startedAt          DateTime        @default(now())
+  endedAt            DateTime?
+  totalInputTokens   Int             @default(0)
+  totalOutputTokens  Int             @default(0)
+  estimatedCostCents Int             @default(0)
+
+  studentProfile StudentProfile   @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
+  messages       AiSessionMessage[]
+
+  @@index([studentProfileId])
+  @@index([studentProfileId, startedAt])
+  @@map("ai_sessions")
+}
+
+model AiSessionMessage {
+  id                 String      @id @default(cuid())
+  sessionId          String
+  role               MessageRole
+  textContent        String      @db.Text
+  ttsAudioUrl        String?
+  inputTokens        Int         @default(0)
+  outputTokens       Int         @default(0)
+  topicLockTriggered Boolean     @default(false)
+  sentAt             DateTime    @default(now())
+
+  session AiSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([sessionId, sentAt])
+  @@index([topicLockTriggered])
+  @@map("ai_session_messages")
+}

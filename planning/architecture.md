@@ -218,9 +218,11 @@ studentProfiles
 └── linked to: testEnrollments, testAttempts, messages, aiSessions
 
 subscriptions
-├── id, userId, tier (FREE | CORE | AI | PREMIUM)
+├── id, userId, tier (FREE | CORE | AI | COACH | PREMIUM)
 ├── stripeSubscriptionId, stripeCustomerId
 ├── status (ACTIVE | CANCELED | PAST_DUE)
+├── sessionsPerMonth (nullable — COACH and PREMIUM only)
+├── sessionsRemaining (nullable — includes rollover, capped at 2x sessionsPerMonth)
 ├── currentPeriodEnd, createdAt, updatedAt
 └── linked to: user
 

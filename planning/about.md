@@ -85,12 +85,13 @@ This is what turns a tutoring service into a data-driven instruction system.
 
 Tiers to be defined in detail during planning. High-level structure:
 
-| Tier | Includes |
-|---|---|
-| Free / Trial | Diagnostic pre-test only — shows parents exactly what their child needs |
-| Core | Video library + async messaging |
-| AI | Core + AI Voice Tutor (on-demand sessions) |
-| Premium | AI + live 1:1 sessions with a human tutor |
+| Tier | Price | Includes |
+|---|---|---|
+| Free / Trial | Free | Diagnostic pre-test only — shows parents exactly what their child needs |
+| Core | $20/mo | Video library + async messaging |
+| AI | $35/mo | Core + AI Voice Tutor (on-demand sessions) |
+| Coach | $30 × sessions/mo (1–16) | Live 1:1 sessions with a human tutor; unused sessions roll over one month |
+| Premium | (Coach price) + $25/mo | Coach + AI Voice Tutor — AI addon saves $10 vs. buying AI tier separately |
 
 All tiers include access to progress analytics once unlocked by completing the diagnostic.
 

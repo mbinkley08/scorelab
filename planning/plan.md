@@ -24,7 +24,7 @@ The critical path runs through auth → assessment engine → content delivery �
 - NextAuth.js configured: Google OAuth2 sign-in
 - COPPA DOB gate: DOB collected during sign-up; if under 18, flow redirects — "Your parent or guardian will need to complete the sign-up process." The under-18 user cannot proceed independently.
 - Parent account model: parent is the legal account owner; student profile is created and owned by the parent
-- Stripe integration: subscription plans defined (Free/Core/AI/Premium), checkout flow, webhook handling for subscription lifecycle events (created, updated, canceled, payment failed)
+- Stripe integration: subscription plans defined (Free/Core/AI/Coach/Premium), checkout flow, webhook handling for subscription lifecycle events (created, updated, canceled, payment failed); COACH and PREMIUM use a quantity-based session price ($30/session, 1–16 sessions); unused sessions roll over one month capped at 2× sessionsPerMonth (see ADR-004)
   - **Important:** Stripe can be configured and tested in Phase 0 using Stripe test mode. Live payment collection requires the business to be legally registered first — see legal note below.
 - **Legal prerequisite — Florida business registration:** Before the platform accepts real payments, the business must be registered with the Florida Division of Corporations (sunbiz.org). This is a legal requirement for collecting money as a business entity in Florida. Complete this before switching Stripe from test mode to live mode. Budget ~1–2 weeks for state processing time.
 - `.env` and `.env.example` at repo root; all secrets in Secrets Manager pattern documented

@@ -24,7 +24,7 @@ The critical path runs through auth → assessment engine → content delivery �
 - NextAuth.js configured: Google OAuth2 sign-in
 - COPPA DOB gate: DOB collected during sign-up; if under 18, flow redirects — "Your parent or guardian will need to complete the sign-up process." The under-18 user cannot proceed independently.
 - Parent account model: parent is the legal account owner; student profile is created and owned by the parent
-- Stripe integration: subscription plans defined (Free/Core/AI/Coach/Premium), checkout flow, webhook handling for subscription lifecycle events (created, updated, canceled, payment failed); COACH and PREMIUM use a quantity-based session price ($30/session, 1–16 sessions); unused sessions roll over one month capped at 2× sessionsPerMonth (see ADR-004)
+- Stripe integration: subscription plans defined (Free/Core/AI/Coach/Premium), checkout flow, webhook handling for subscription lifecycle events (created, updated, canceled, payment failed); COACH and PREMIUM use a quantity-based session price ($30/session, 1–16 sessions); any tier can purchase a one-time session pack (1–5 sessions, $35/session — $5/session premium over subscription rate to incentivize COACH/PREMIUM signup); all sessions share a single `sessionsRemaining` bank; at renewal, rollover is capped at a flat 2 sessions regardless of tier (see ADR-004)
   - **Important:** Stripe can be configured and tested in Phase 0 using Stripe test mode. Live payment collection requires the business to be legally registered first — see legal note below.
 - **Legal prerequisite — Florida business registration:** Before the platform accepts real payments, the business must be registered with the Florida Division of Corporations (sunbiz.org). This is a legal requirement for collecting money as a business entity in Florida. Complete this before switching Stripe from test mode to live mode. Budget ~1–2 weeks for state processing time.
 - `.env` and `.env.example` at repo root; all secrets in Secrets Manager pattern documented
@@ -110,6 +110,11 @@ A Core-tier subscriber can browse and watch videos and exchange messages with th
   - Confirmation email to parent, student, and tutor with Teams link
   - Reminder email 24 hours and 1 hour before session
   - Session records stored: date, duration, student, tutor, notes field for tutor post-session notes
+- Low-session balance notification (Vercel Cron Job, runs daily — see ADR-005):
+  - If any user has more than 2 sessions remaining (`sessionsRemaining > 2`) and their billing cycle ends within 10 days, send a notification email to the parent
+  - Applies to all tiers — COACH and PREMIUM subscribers with subscription sessions, but also any tier that has purchased one-off session packs
+  - Notifies parent of their remaining session count and the rollover cap (max 2 carry forward) so they can schedule sessions before they are dropped
+  - Cron endpoint is idempotent and validates `CRON_SECRET` header before executing
 
 ### Definition of Done
 

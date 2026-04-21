@@ -215,6 +215,29 @@ Vercel environment variables hold the Next.js-specific secrets (NextAuth, Google
 
 ---
 
+## Cron Jobs
+
+Scheduled background tasks run as Vercel Cron Jobs (see ADR-005). Each cron job invokes an internal Next.js API route on a defined schedule configured in `vercel.json`.
+
+### Security
+
+Vercel sets an `Authorization: Bearer <CRON_SECRET>` header on every cron invocation. Every cron API route must validate this header and return 401 for all other callers. `CRON_SECRET` is stored as a Vercel environment variable.
+
+### Current Cron Jobs
+
+| Job | Route | Schedule | Purpose |
+|---|---|---|---|
+| Low-session balance notification | `POST /api/cron/session-balance-alert` | Daily at 9:00 AM ET | Email parents with `sessionsRemaining > 2` and billing cycle ending within 10 days |
+
+### Failure Handling
+
+Vercel Cron Jobs do not retry on failure. Each cron route must:
+- Be idempotent (safe to run multiple times)
+- Log failures via structured logging so CloudWatch captures them
+- Return 2xx on success, 5xx on failure (Vercel logs non-2xx responses)
+
+---
+
 ## Domain & DNS
 
 - **Domain:** scorelab.com (register before Phase 0 launch)

@@ -4,7 +4,7 @@
 
 ## Decision
 
-Five subscription tiers: FREE, CORE, AI, COACH, and PREMIUM. COACH and PREMIUM use a quantity-based Stripe session price ($30/session) so parents select a session count (1–16) at checkout. PREMIUM stacks the session price with a flat AI addon price ($25/mo). Unused sessions roll over one month, capped at 2× sessionsPerMonth.
+Five subscription tiers: FREE, CORE, AI, COACH, and PREMIUM. COACH and PREMIUM use a quantity-based Stripe session price ($30/session) so parents select a session count (1–16) at checkout. PREMIUM stacks the session price with a flat AI addon price ($25/mo). Any tier can also purchase a one-time session pack (1–5 sessions at $35/session — a $5/session premium over the subscription rate to incentivize COACH/PREMIUM signup). All sessions — subscription and purchased — share a single `sessionsRemaining` bank. At billing renewal, any unused sessions above 2 are dropped before the new month's allocation is added (flat cap of 2, regardless of tier or sessionsPerMonth).
 
 ## Context
 
@@ -26,7 +26,8 @@ Adding COACH as a standalone live-session tier separates the two premium value p
 
 - **Five tiers instead of four** adds one more card to the pricing page and one more branch in `tierFromPriceIds`. Acceptable complexity.
 - **PREMIUM uses two Stripe line items** (session quantity + AI addon flat). The webhook handler must derive the tier from the combination of price IDs present, not a single price ID. Implemented in `tierFromPriceIds()`.
-- **Rollover cap requires tracking** `sessionsRemaining` in the database across billing cycles. The webhook `subscription.updated` handler recalculates this on every renewal using `rolloverSessions(current, perMonth)`.
+- **Rollover cap requires tracking** `sessionsRemaining` in the database across billing cycles. The webhook `subscription.updated` handler recalculates this on every renewal: `sessionsRemaining = min(sessionsRemaining, 2) + newMonthSessions`. Session vintage (subscription vs. purchased, which month they came from) is intentionally not tracked — the bank is a flat integer.
+- **One-time session purchases** use a separate Stripe one-time price (`STRIPE_PRICE_ID_SESSION_ONETIME`). Sessions are added to the same `sessionsRemaining` bank immediately on payment confirmation.
 - **Mid-month session count changes** are deferred to a backlog issue (#14). V1 only allows the session count to be set at checkout or changed at the next billing cycle.
 
 ## Pricing Summary

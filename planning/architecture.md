@@ -164,7 +164,9 @@ app/
     ├── videos/route.ts
     ├── schedule/route.ts
     ├── analytics/route.ts
-    └── ai/session/route.ts     # Proxy to Python service
+    ├── ai/session/route.ts     # Proxy to Python service
+    ├── stripe/session-pack/route.ts  # One-time session pack checkout
+    └── cron/session-balance-alert/route.ts  # Vercel Cron Job — low-session balance notification (CRON_SECRET protected)
 ```
 
 **Middleware (`middleware.ts`):**
@@ -222,7 +224,7 @@ subscriptions
 ├── stripeSubscriptionId, stripeCustomerId
 ├── status (ACTIVE | CANCELED | PAST_DUE)
 ├── sessionsPerMonth (nullable — COACH and PREMIUM only)
-├── sessionsRemaining (nullable — includes rollover, capped at 2x sessionsPerMonth)
+├── sessionsRemaining — shared bank for subscription sessions and one-off purchased sessions; at billing renewal, capped at flat 2 before new month's allocation is added; no tracking of session origin or vintage
 ├── currentPeriodEnd, createdAt, updatedAt
 └── linked to: user
 

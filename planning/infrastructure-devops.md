@@ -30,6 +30,36 @@ services:
   redis:        # Redis 7 (port 6379)
 ```
 
+### Starting the Local Dev Environment (PowerShell)
+
+ScoreLab runs on port **3000**. Project Bourne runs on port **3001**. Do not run both on 3000 simultaneously — Google OAuth is configured for port 3000 only.
+
+If port 3000 is already in use from a previous session (process survives terminal close on Windows):
+
+```powershell
+netstat -ano | findstr :3000   # find the PID
+taskkill /PID <PID> /F         # kill it
+```
+
+Start ScoreLab:
+
+```powershell
+cd C:\Users\mbink\IdeaProjects\ScoreLab
+docker compose up -d
+cd app
+npm run dev
+```
+
+Then visit `http://localhost:3000`.
+
+To generate `NEXTAUTH_SECRET` on Windows (no openssl available):
+
+```powershell
+[Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }))
+```
+
+---
+
 ### Secrets (Local)
 
 All secrets live in a `.env` file at the repo root. Docker Compose reads it automatically. `.env` is gitignored. `.env.example` is committed and documents every required variable with instructions for generating or obtaining values.

@@ -27,6 +27,7 @@ const findFirst = sub.findFirst as ReturnType<typeof vi.fn>;
 const findUnique = sub.findUnique as ReturnType<typeof vi.fn>;
 const upsert = sub.upsert as ReturnType<typeof vi.fn>;
 const update = sub.update as ReturnType<typeof vi.fn>;
+const updateMany = sub.updateMany as ReturnType<typeof vi.fn>;
 
 const stripeRetrieve = mockStripe.stripe.subscriptions.retrieve as ReturnType<typeof vi.fn>;
 
@@ -49,7 +50,7 @@ function makeStripeSub(overrides: Record<string, unknown> = {}) {
 function makeExistingSub(overrides: Record<string, unknown> = {}) {
   return {
     id: "db_sub_1",
-    userId: "user_1",
+    studentProfileId: "student_1",
     stripeSubscriptionId: "sub_new",
     tier: "CORE",
     status: "ACTIVE",
@@ -67,7 +68,7 @@ function makeExistingSub(overrides: Record<string, unknown> = {}) {
 // ─── handleCheckoutCompleted ──────────────────────────────────────────────────
 
 describe("handleCheckoutCompleted — new subscriber", () => {
-  it("creates a subscription row when user has no existing active sub", async () => {
+  it("creates a subscription row when student has no existing active sub", async () => {
     process.env.STRIPE_PRICE_ID_CORE = "price_core";
     process.env.STRIPE_WEBHOOK_SECRET = "whsec_test";
 
@@ -79,7 +80,7 @@ describe("handleCheckoutCompleted — new subscriber", () => {
     const rawBody = JSON.stringify({ type: "checkout.session.completed" });
     const session = {
       mode: "subscription",
-      metadata: { userId: "user_1" },
+      metadata: { studentProfileId: "student_1" },
       subscription: "sub_new",
       customer: "cus_1",
     };
@@ -100,20 +101,20 @@ describe("handleCheckoutCompleted — new subscriber", () => {
     expect(res.status).toBe(200);
     expect(upsert).toHaveBeenCalledOnce();
     expect(upsert.mock.calls[0][0].create).toMatchObject({
-      userId: "user_1",
+      studentProfileId: "student_1",
       tier: "CORE",
       status: "ACTIVE",
     });
   });
 
-  it("skips upsert when user already has an ACTIVE sub", async () => {
+  it("skips upsert when student already has an ACTIVE sub", async () => {
     findFirst.mockResolvedValue(makeExistingSub());
     stripeRetrieve.mockResolvedValue(makeStripeSub());
 
     const { stripe } = await import("@/lib/stripe");
     const session = {
       mode: "subscription",
-      metadata: { userId: "user_1" },
+      metadata: { studentProfileId: "student_1" },
       subscription: "sub_new",
       customer: "cus_1",
     };
@@ -134,7 +135,7 @@ describe("handleCheckoutCompleted — new subscriber", () => {
     expect(upsert).not.toHaveBeenCalled();
   });
 
-  it("skips upsert when user has only CANCELED subs", async () => {
+  it("skips upsert when student has only CANCELED subs", async () => {
     // findFirst with status: 'ACTIVE' returns null → no active sub found
     findFirst.mockResolvedValue(null);
     stripeRetrieve.mockResolvedValue(makeStripeSub());
@@ -143,7 +144,7 @@ describe("handleCheckoutCompleted — new subscriber", () => {
     const { stripe } = await import("@/lib/stripe");
     const session = {
       mode: "subscription",
-      metadata: { userId: "user_1" },
+      metadata: { studentProfileId: "student_1" },
       subscription: "sub_new",
       customer: "cus_1",
     };
@@ -162,6 +163,68 @@ describe("handleCheckoutCompleted — new subscriber", () => {
 
     await POST(req as never);
     expect(upsert).toHaveBeenCalledOnce();
+  });
+});
+
+// ─── handleSubscriptionDeleted ────────────────────────────────────────────────
+
+describe("handleSubscriptionDeleted — switch to free", () => {
+  it("sets tier to FREE and clears sessions when pendingTier is FREE", async () => {
+    findUnique.mockResolvedValue(
+      makeExistingSub({
+        tier: "COACH",
+        sessionsPerMonth: 4,
+        sessionsRemaining: 2,
+        pendingTier: "FREE",
+      }),
+    );
+    update.mockResolvedValue({});
+
+    const { stripe } = await import("@/lib/stripe");
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      type: "customer.subscription.deleted",
+      data: { object: { id: "sub_new", status: "canceled" } },
+    } as never);
+
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const req = new Request("http://localhost/api/stripe/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "stripe-signature": "sig_test" },
+    });
+
+    await POST(req as never);
+    expect(update).toHaveBeenCalledOnce();
+    const updateData = update.mock.calls[0][0].data;
+    expect(updateData.tier).toBe("FREE");
+    expect(updateData.status).toBe("CANCELED");
+    expect(updateData.pendingTier).toBeNull();
+    expect(updateData.sessionsPerMonth).toBeNull();
+    expect(updateData.sessionsRemaining).toBeNull();
+  });
+
+  it("marks CANCELED without changing tier when no pendingTier", async () => {
+    findUnique.mockResolvedValue(makeExistingSub({ tier: "CORE" }));
+    update.mockResolvedValue({});
+
+    const { stripe } = await import("@/lib/stripe");
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      type: "customer.subscription.deleted",
+      data: { object: { id: "sub_new", status: "canceled" } },
+    } as never);
+
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const req = new Request("http://localhost/api/stripe/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "stripe-signature": "sig_test" },
+    });
+
+    await POST(req as never);
+    expect(update).toHaveBeenCalledOnce();
+    const updateData = update.mock.calls[0][0].data;
+    expect(updateData.status).toBe("CANCELED");
+    expect(updateData.tier).toBeUndefined();
   });
 });
 

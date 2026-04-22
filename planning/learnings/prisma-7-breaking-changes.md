@@ -97,6 +97,7 @@ The generated client is not committed. Any environment that runs the app must ru
 - **CREATEDB permission:** `prisma migrate dev` creates a shadow database. The database user needs `CREATEDB` privilege: `ALTER USER scorelab CREATEDB;`
 - **Moderate audit vulnerabilities in @prisma/dev:** These are in Prisma's own internal tooling, not the runtime. `npm audit fix --force` would downgrade to Prisma 6. Ignore them.
 - **The `object` type for extension callbacks:** TypeScript strict mode requires explicit typing on `$allOperations` destructured params since the generated file uses `@ts-nocheck`.
+- **Adding a NOT NULL column to a non-empty table:** `prisma migrate dev` will refuse — it would generate `ADD COLUMN col TEXT NOT NULL` which fails on existing rows. Use `--create-only` to generate the migration file without applying it, manually add a `DELETE FROM "table";` (or an `UPDATE` with a default) before the `ALTER TABLE` statement, then run `prisma migrate dev` again to apply. Example from Issue #18 (moving `subscriptions.userId` to `subscriptions.studentProfileId`): the dev database had 2 existing rows that would have blocked the NOT NULL add. Adding `DELETE FROM "subscriptions";` at the top of the migration file cleared them before the column change ran.
 
 ## Required packages
 

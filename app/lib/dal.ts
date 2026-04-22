@@ -18,13 +18,14 @@ export const getAuthenticatedUser = cache(async () => {
   });
 });
 
-export const getUserSubscription = cache(async () => {
+export const getStudentsWithSubscriptions = cache(async () => {
   const user = await getAuthenticatedUser();
-  if (!user) return null;
+  if (!user) return [];
 
-  return db.subscription.findFirst({
-    where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
+  return db.studentProfile.findMany({
+    where: { parentUserId: user.id },
+    include: { subscription: true },
+    orderBy: { createdAt: "asc" },
   });
 });
 

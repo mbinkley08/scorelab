@@ -93,7 +93,6 @@ model User {
   updatedAt   DateTime @updatedAt
 
   studentProfiles  StudentProfile[]
-  subscriptions    Subscription[]
   sentMessages     Message[]          @relation("SentMessages")
   tutorSessions    ScheduledSession[] @relation("TutorSessions")
   uploadedVideos   Video[]
@@ -115,6 +114,7 @@ model StudentProfile {
   updatedAt    DateTime @updatedAt
 
   parent          User               @relation(fields: [parentUserId], references: [id], onDelete: Cascade)
+  subscription    Subscription?
   testEnrollments TestEnrollment[]
   testAttempts    TestAttempt[]
   videoViews      VideoView[]
@@ -128,7 +128,7 @@ model StudentProfile {
 
 model Subscription {
   id                   String             @id @default(cuid())
-  userId               String
+  studentProfileId     String             @unique
   tier                 SubscriptionTier
   status               SubscriptionStatus
   stripeSubscriptionId String?            @unique
@@ -145,9 +145,9 @@ model Subscription {
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
 
-  @@index([userId])
+  @@index([studentProfileId])
   @@index([stripeSubscriptionId])
   @@map("subscriptions")
 }

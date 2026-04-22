@@ -57,15 +57,15 @@ export async function POST(req: NextRequest) {
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
   if (session.mode !== "subscription") return;
 
-  const userId = session.metadata?.userId;
-  if (!userId || !session.subscription || !session.customer) return;
+  const studentProfileId = session.metadata?.studentProfileId;
+  if (!studentProfileId || !session.subscription || !session.customer) return;
 
   const existingActive = await db.subscription.findFirst({
-    where: { userId, status: "ACTIVE" },
+    where: { studentProfileId, status: "ACTIVE" },
   });
   if (existingActive) {
     console.warn(
-      `Checkout completed for user ${userId} who already has active sub ${existingActive.id} — skipping`,
+      `Checkout completed for student ${studentProfileId} who already has active sub ${existingActive.id} — skipping`,
     );
     return;
   }
@@ -96,7 +96,7 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
       sessionsRemaining: sessionsPerMonth,
     },
     create: {
-      userId,
+      studentProfileId,
       tier,
       status,
       stripeSubscriptionId: stripeSubscription.id,
@@ -191,9 +191,20 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
 }
 
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
-  await db.subscription.updateMany({
+  const existing = await db.subscription.findUnique({
     where: { stripeSubscriptionId: subscription.id },
-    data: { status: "CANCELED", currentPeriodEnd: new Date() },
+  });
+  if (!existing) return;
+
+  await db.subscription.update({
+    where: { id: existing.id },
+    data: {
+      status: "CANCELED",
+      currentPeriodEnd: new Date(),
+      ...(existing.pendingTier === "FREE"
+        ? { tier: "FREE", pendingTier: null, sessionsPerMonth: null, sessionsRemaining: null }
+        : {}),
+    },
   });
 }
 

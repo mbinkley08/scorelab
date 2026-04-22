@@ -1,4 +1,6 @@
-import { requireAuthenticatedUser, getUserSubscription } from "@/lib/dal";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { requireAuthenticatedUser, getStudentsWithSubscriptions } from "@/lib/dal";
 import { createCheckoutSession, changeTier, updateSessionCount } from "./actions";
 import {
   TIER_LABELS,
@@ -6,167 +8,238 @@ import {
   SESSION_PRICE_DOLLARS,
   PREMIUM_AI_ADDON_DOLLARS,
   hasSessionsAccess,
+  TIER_RANK,
 } from "@/lib/subscription";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SubscriptionTier } from "@/lib/generated/prisma/enums";
 
-export default async function BillingPage() {
+export default async function BillingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ student?: string }>;
+}) {
   await requireAuthenticatedUser();
-  const subscription = await getUserSubscription();
-  const currentTier = subscription?.tier ?? "FREE";
-  const isExistingPaidSub =
-    subscription !== null &&
-    subscription.tier !== "FREE" &&
-    (subscription.status === "ACTIVE" || subscription.status === "PAST_DUE");
+  const { student: selectedStudentId } = await searchParams;
+  const students = await getStudentsWithSubscriptions();
 
-  const pendingTier = subscription?.pendingTier ?? null;
-  const pendingSessionsPerMonth = subscription?.pendingSessionsPerMonth ?? null;
-  const renewalDate = subscription?.currentPeriodEnd
-    ? subscription.currentPeriodEnd.toLocaleDateString("en-US", {
-        month: "long",
-        day: "numeric",
-        year: "numeric",
-      })
-    : null;
+  // Student selected — show tier management for that student
+  if (selectedStudentId) {
+    const student = students.find((s) => s.id === selectedStudentId);
+    if (!student) redirect("/billing");
 
-  return (
-    <div className="min-h-screen bg-zinc-50 px-4 py-12">
-      <div className="mx-auto max-w-4xl">
-        <h1 className="mb-2 text-2xl font-semibold text-zinc-900">
-          {isExistingPaidSub ? "Manage your plan" : "Choose your plan"}
-        </h1>
-        <p className="mb-4 text-sm text-zinc-500">
-          Current plan:{" "}
-          <span className="font-medium text-zinc-700">{TIER_LABELS[currentTier]}</span>
-        </p>
+    const subscription = student.subscription;
+    const currentTier = subscription?.tier ?? "FREE";
+    const isExistingPaidSub =
+      subscription !== null &&
+      subscription !== undefined &&
+      subscription.tier !== "FREE" &&
+      (subscription.status === "ACTIVE" || subscription.status === "PAST_DUE");
 
-        {pendingTier && renewalDate && (
-          <div className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-            Your plan will change to{" "}
-            <span className="font-medium">{TIER_LABELS[pendingTier]}</span> on {renewalDate}.
-          </div>
-        )}
+    const pendingTier = subscription?.pendingTier ?? null;
+    const pendingSessionsPerMonth = subscription?.pendingSessionsPerMonth ?? null;
+    const renewalDate = subscription?.currentPeriodEnd
+      ? subscription.currentPeriodEnd.toLocaleDateString("en-US", {
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+        })
+      : null;
 
-        {isExistingPaidSub &&
-          hasSessionsAccess(currentTier) &&
-          subscription !== null && (
-            <SessionManagement
-              sessionsRemaining={subscription.sessionsRemaining ?? 0}
-              sessionsPerMonth={subscription.sessionsPerMonth ?? 0}
-              pendingSessionsPerMonth={pendingSessionsPerMonth}
-              renewalDate={renewalDate}
-            />
+    return (
+      <div className="min-h-screen bg-zinc-50 px-4 py-12">
+        <div className="mx-auto max-w-4xl">
+          <Link
+            href="/billing"
+            className="mb-6 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"
+          >
+            ← All students
+          </Link>
+
+          <h1 className="mb-1 text-2xl font-semibold text-zinc-900">
+            {isExistingPaidSub ? "Manage plan" : "Choose a plan"} for {student.firstName}
+          </h1>
+          <p className="mb-4 text-sm text-zinc-500">
+            Current plan:{" "}
+            <span className="font-medium text-zinc-700">{TIER_LABELS[currentTier]}</span>
+          </p>
+
+          {pendingTier && renewalDate && (
+            <div className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+              Plan will change to{" "}
+              <span className="font-medium">{TIER_LABELS[pendingTier]}</span> on {renewalDate}.
+            </div>
           )}
 
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {/* FREE */}
-          <TierCard
-            name="Free"
-            price="$0"
-            description="Diagnostic pre-test only — see exactly where your student needs work."
-            features={["Diagnostic pre-test", "Results by domain and question type"]}
-            current={currentTier === "FREE"}
-            disabled
-          />
+          {isExistingPaidSub &&
+            hasSessionsAccess(currentTier) &&
+            subscription !== null &&
+            subscription !== undefined && (
+              <SessionManagement
+                studentProfileId={student.id}
+                sessionsRemaining={subscription.sessionsRemaining ?? 0}
+                sessionsPerMonth={subscription.sessionsPerMonth ?? 0}
+                pendingSessionsPerMonth={pendingSessionsPerMonth}
+                renewalDate={renewalDate}
+              />
+            )}
 
-          {/* CORE */}
-          <TierCard
-            name="Core"
-            price="$20/mo"
-            description="Everything you need to study and communicate with your tutor."
-            features={["Video library", "Async messaging with tutor", "Progress analytics"]}
-            current={currentTier === "CORE"}
-            action={
-              currentTier !== "CORE" ? (
-                isExistingPaidSub ? (
-                  <ChangeTierButton tier="CORE" label="Switch to Core" />
-                ) : (
-                  <CheckoutButton tier="CORE" label="Upgrade to Core" />
-                )
-              ) : null
-            }
-          />
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            <TierCard
+              name="Free"
+              price="$0"
+              description="Diagnostic pre-test only — see exactly where your student needs work."
+              features={["Diagnostic pre-test", "Results by domain and question type"]}
+              current={currentTier === "FREE"}
+              action={
+                currentTier !== "FREE" && isExistingPaidSub ? (
+                  <ChangeTierButton studentProfileId={student.id} tier="FREE" label="Switch to Free" />
+                ) : null
+              }
+            />
 
-          {/* AI */}
-          <TierCard
-            name="AI"
-            price="$35/mo"
-            description="Core, plus on-demand AI Voice Tutor available 24/7."
-            features={[
-              "Everything in Core",
-              "AI Voice Tutor (on-demand sessions)",
-              "Teaching-mode only — guides, never gives answers",
-            ]}
-            current={currentTier === "AI"}
-            action={
-              currentTier !== "AI" ? (
-                isExistingPaidSub ? (
-                  <ChangeTierButton tier="AI" label="Switch to AI" />
-                ) : (
-                  <CheckoutButton tier="AI" label="Upgrade to AI" />
-                )
-              ) : null
-            }
-          />
+            <TierCard
+              name="Core"
+              price="$20/mo"
+              description="Everything you need to study and communicate with your tutor."
+              features={["Video library", "Async messaging with tutor", "Progress analytics"]}
+              current={currentTier === "CORE"}
+              action={
+                currentTier !== "CORE" ? (
+                  isExistingPaidSub ? (
+                    <ChangeTierButton studentProfileId={student.id} tier="CORE" label={changeTierLabel(currentTier, "CORE", "Core")} />
+                  ) : (
+                    <CheckoutButton studentProfileId={student.id} tier="CORE" label="Upgrade to Core" />
+                  )
+                ) : null
+              }
+            />
 
-          {/* COACH */}
-          <TierCard
-            name="Coach"
-            price={`$${SESSION_PRICE_DOLLARS}/session`}
-            description="Core, plus live 1:1 sessions with your tutor. No AI — just human coaching."
-            features={[
-              "Everything in Core",
-              "Live 1:1 sessions with tutor",
-              "Up to 2 unused sessions carry over each month",
-            ]}
-            current={currentTier === "COACH"}
-            action={
-              currentTier !== "COACH" ? (
-                isExistingPaidSub ? (
-                  <ChangeTierSessionForm tier="COACH" label="Switch to Coach" />
-                ) : (
-                  <SessionCheckoutForm tier="COACH" label="Get Coach" />
-                )
-              ) : null
-            }
-          />
+            <TierCard
+              name="AI"
+              price="$35/mo"
+              description="Core, plus on-demand AI Voice Tutor available 24/7."
+              features={[
+                "Everything in Core",
+                "AI Voice Tutor (on-demand sessions)",
+                "Teaching-mode only — guides, never gives answers",
+              ]}
+              current={currentTier === "AI"}
+              action={
+                currentTier !== "AI" ? (
+                  isExistingPaidSub ? (
+                    <ChangeTierButton studentProfileId={student.id} tier="AI" label={changeTierLabel(currentTier, "AI", "AI")} />
+                  ) : (
+                    <CheckoutButton studentProfileId={student.id} tier="AI" label="Upgrade to AI" />
+                  )
+                ) : null
+              }
+            />
 
-          {/* PREMIUM */}
-          <TierCard
-            name="Premium"
-            price={`$${PREMIUM_AI_ADDON_DOLLARS} + $${SESSION_PRICE_DOLLARS}/session`}
-            description="Everything — Core, AI Voice Tutor, and live 1:1 sessions."
-            highlight="AI Voice Tutor included for just $25/mo — save $10 vs. AI plan alone"
-            features={[
-              "Everything in Core",
-              "AI Voice Tutor for only $25/mo (save $10)",
-              "Live 1:1 sessions with tutor",
-              "Up to 2 unused sessions carry over each month",
-            ]}
-            current={currentTier === "PREMIUM"}
-            action={
-              currentTier !== "PREMIUM" ? (
-                isExistingPaidSub ? (
-                  <ChangeTierSessionForm tier="PREMIUM" label="Switch to Premium" />
-                ) : (
-                  <SessionCheckoutForm tier="PREMIUM" label="Get Premium" />
-                )
-              ) : null
-            }
-          />
+            <TierCard
+              name="Coach"
+              price={`$${SESSION_PRICE_DOLLARS}/session`}
+              description="Core, plus live 1:1 sessions with your tutor. No AI — just human coaching."
+              features={[
+                "Everything in Core",
+                "Live 1:1 sessions with tutor",
+                "Up to 2 unused sessions carry over each month",
+              ]}
+              current={currentTier === "COACH"}
+              action={
+                currentTier !== "COACH" ? (
+                  isExistingPaidSub ? (
+                    <ChangeTierSessionForm studentProfileId={student.id} tier="COACH" label={changeTierLabel(currentTier, "COACH", "Coach")} />
+                  ) : (
+                    <SessionCheckoutForm studentProfileId={student.id} tier="COACH" label="Get Coach" />
+                  )
+                ) : null
+              }
+            />
+
+            <TierCard
+              name="Premium"
+              price={`$${PREMIUM_AI_ADDON_DOLLARS} + $${SESSION_PRICE_DOLLARS}/session`}
+              description="Everything — Core, AI Voice Tutor, and live 1:1 sessions."
+              highlight="AI Voice Tutor included for just $25/mo — save $10 vs. AI plan alone"
+              features={[
+                "Everything in Core",
+                "AI Voice Tutor for only $25/mo (save $10)",
+                "Live 1:1 sessions with tutor",
+                "Up to 2 unused sessions carry over each month",
+              ]}
+              current={currentTier === "PREMIUM"}
+              action={
+                currentTier !== "PREMIUM" ? (
+                  isExistingPaidSub ? (
+                    <ChangeTierSessionForm studentProfileId={student.id} tier="PREMIUM" label={changeTierLabel(currentTier, "PREMIUM", "Premium")} />
+                  ) : (
+                    <SessionCheckoutForm studentProfileId={student.id} tier="PREMIUM" label="Get Premium" />
+                  )
+                ) : null
+              }
+            />
+          </div>
         </div>
+      </div>
+    );
+  }
+
+  // No student selected — show student list
+  return (
+    <div className="min-h-screen bg-zinc-50 px-4 py-12">
+      <div className="mx-auto max-w-2xl">
+        <h1 className="mb-2 text-2xl font-semibold text-zinc-900">Manage Plans</h1>
+        <p className="mb-8 text-sm text-zinc-500">
+          Select a student to manage their subscription.
+        </p>
+
+        {students.length === 0 ? (
+          <Card>
+            <CardContent className="flex flex-col items-center gap-4 py-12">
+              <p className="text-sm text-zinc-500">
+                No students yet. Add a student from your dashboard first.
+              </p>
+              <Link href="/dashboard">
+                <Button>Go to dashboard</Button>
+              </Link>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {students.map((student) => {
+              const tier = student.subscription?.tier ?? "FREE";
+              return (
+                <Card key={student.id}>
+                  <CardContent className="flex items-center justify-between py-4">
+                    <div>
+                      <p className="font-medium text-zinc-900">{student.firstName}</p>
+                      <p className="text-sm text-zinc-500">{TIER_LABELS[tier]}</p>
+                    </div>
+                    <Link href={`/billing?student=${student.id}`}>
+                      <Button variant="outline" size="sm">
+                        Manage Subscription →
+                      </Button>
+                    </Link>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 function SessionManagement({
+  studentProfileId,
   sessionsRemaining,
   sessionsPerMonth,
   pendingSessionsPerMonth,
   renewalDate,
 }: {
+  studentProfileId: string;
   sessionsRemaining: number;
   sessionsPerMonth: number;
   pendingSessionsPerMonth: number | null;
@@ -199,6 +272,7 @@ function SessionManagement({
         )}
       </div>
       <form action={updateSessionCount} className="flex items-end gap-3">
+        <input type="hidden" name="studentProfileId" value={studentProfileId} />
         <div className="flex flex-col gap-1">
           <label
             htmlFor="sessions-update"
@@ -221,10 +295,14 @@ function SessionManagement({
         </Button>
       </form>
       <p className="mt-2 text-xs text-zinc-400">
-        Increases take effect immediately. Decreases take effect at your next renewal. Unused sessions carry over (max 2).
+        Upgrading to a higher priced subscription takes effect immediately. Downgrading to a lower priced subscription takes effect at your next renewal. A maximum of 2 unused 1:1 sessions can carry over to the next billing cycle.
       </p>
     </div>
   );
+}
+
+function changeTierLabel(from: SubscriptionTier, to: SubscriptionTier, toName: string): string {
+  return TIER_RANK[to] > TIER_RANK[from] ? `Upgrade to ${toName}` : `Switch to ${toName}`;
 }
 
 function TierCard({
@@ -279,9 +357,18 @@ function TierCard({
   );
 }
 
-function CheckoutButton({ tier, label }: { tier: string; label: string }) {
+function CheckoutButton({
+  studentProfileId,
+  tier,
+  label,
+}: {
+  studentProfileId: string;
+  tier: string;
+  label: string;
+}) {
   return (
     <form action={createCheckoutSession}>
+      <input type="hidden" name="studentProfileId" value={studentProfileId} />
       <input type="hidden" name="tier" value={tier} />
       <Button type="submit" className="w-full">
         {label}
@@ -290,9 +377,18 @@ function CheckoutButton({ tier, label }: { tier: string; label: string }) {
   );
 }
 
-function ChangeTierButton({ tier, label }: { tier: SubscriptionTier; label: string }) {
+function ChangeTierButton({
+  studentProfileId,
+  tier,
+  label,
+}: {
+  studentProfileId: string;
+  tier: SubscriptionTier;
+  label: string;
+}) {
   return (
     <form action={changeTier}>
+      <input type="hidden" name="studentProfileId" value={studentProfileId} />
       <input type="hidden" name="tier" value={tier} />
       <Button type="submit" variant="outline" className="w-full">
         {label}
@@ -301,9 +397,18 @@ function ChangeTierButton({ tier, label }: { tier: SubscriptionTier; label: stri
   );
 }
 
-function SessionCheckoutForm({ tier, label }: { tier: string; label: string }) {
+function SessionCheckoutForm({
+  studentProfileId,
+  tier,
+  label,
+}: {
+  studentProfileId: string;
+  tier: string;
+  label: string;
+}) {
   return (
     <form action={createCheckoutSession} className="flex flex-col gap-3">
+      <input type="hidden" name="studentProfileId" value={studentProfileId} />
       <input type="hidden" name="tier" value={tier} />
       <div className="flex flex-col gap-1">
         <label
@@ -332,9 +437,18 @@ function SessionCheckoutForm({ tier, label }: { tier: string; label: string }) {
   );
 }
 
-function ChangeTierSessionForm({ tier, label }: { tier: SubscriptionTier; label: string }) {
+function ChangeTierSessionForm({
+  studentProfileId,
+  tier,
+  label,
+}: {
+  studentProfileId: string;
+  tier: SubscriptionTier;
+  label: string;
+}) {
   return (
     <form action={changeTier} className="flex flex-col gap-3">
+      <input type="hidden" name="studentProfileId" value={studentProfileId} />
       <input type="hidden" name="tier" value={tier} />
       <div className="flex flex-col gap-1">
         <label

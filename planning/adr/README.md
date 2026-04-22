@@ -19,12 +19,14 @@ Two levels:
 | [ADR-003](ADR-003-teams-scheduling.md) | Live Session Scheduling: Microsoft Graph API vs. Manual Teams Links | Accepted | 2026-04-19 |
 | [ADR-004](ADR-004-stripe-pricing-model.md) | Stripe Subscription Pricing Model: COACH tier, quantity-based sessions, rollover cap | Accepted | 2026-04-21 |
 | [ADR-005](ADR-005-cron-job-mechanism.md) | Cron Job Mechanism: Vercel Cron Jobs | Accepted | 2026-04-21 |
+| [ADR-006](ADR-006-student-auth-model.md) | Student Authentication Model: Google OAuth only, parent-initiated account linking | Accepted | 2026-04-21 |
 
 ### Coding ADRs
 
 | # | Title | Status | Date |
 |---|---|---|---|
-| — | *(none yet)* | | |
+| [ADR-C001](coding/ADR-C001-optimistic-db-update-in-billing-actions.md) | Optimistic DB update in billing actions — don't wait for webhook | Accepted | 2026-04-21 |
+| [ADR-C002](coding/ADR-C002-build-subscription-items-delete-all-add-new.md) | buildSubscriptionItems: delete all existing items, add new ones | Accepted | 2026-04-21 |
 
 ---
 

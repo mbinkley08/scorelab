@@ -20,7 +20,7 @@ ScoreLab needs a pricing model that covers four distinct value propositions: bas
 
 ## Reasoning
 
-Adding COACH as a standalone live-session tier separates the two premium value propositions cleanly. A parent who wants human tutoring only buys COACH. A parent who wants everything buys PREMIUM (COACH + AI addon). The quantity-based session price lets parents right-size their plan without ScoreLab having to maintain a separate Stripe price for every session count (which would be unmanageable). The rollover cap (2× sessionsPerMonth) gives parents flexibility without creating an unbounded liability.
+Adding COACH as a standalone live-session tier separates the two premium value propositions cleanly. A parent who wants human tutoring only buys COACH. A parent who wants everything buys PREMIUM (COACH + AI addon). The quantity-based session price lets parents right-size their plan without ScoreLab having to maintain a separate Stripe price for every session count (which would be unmanageable). The flat rollover cap (max 2 sessions carried forward, regardless of tier or sessionsPerMonth) gives parents flexibility without creating unbounded liability for ScoreLab.
 
 ## Tradeoffs
 

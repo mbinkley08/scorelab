@@ -136,8 +136,12 @@ model Subscription {
   currentPeriodEnd     DateTime?
   // COACH and PREMIUM only: sessions purchased per billing cycle
   sessionsPerMonth     Int?
-  // COACH and PREMIUM only: remaining sessions including rollover (capped at 2x sessionsPerMonth)
+  // COACH and PREMIUM only: remaining sessions including rollover (flat cap of 2 carried into next month)
   sessionsRemaining    Int?
+  // Set when a downgrade is queued for next renewal; cleared on renewal
+  pendingTier          SubscriptionTier?
+  // Set when a session count change is queued for next renewal; cleared on renewal
+  pendingSessionsPerMonth Int?
   createdAt            DateTime           @default(now())
   updatedAt            DateTime           @updatedAt
 

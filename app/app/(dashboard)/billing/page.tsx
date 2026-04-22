@@ -1,31 +1,63 @@
 import { requireAuthenticatedUser, getUserSubscription } from "@/lib/dal";
-import { createCheckoutSession } from "./actions";
+import { createCheckoutSession, changeTier, updateSessionCount } from "./actions";
 import {
   TIER_LABELS,
   DEFAULT_SESSIONS,
   SESSION_PRICE_DOLLARS,
   PREMIUM_AI_ADDON_DOLLARS,
+  hasSessionsAccess,
 } from "@/lib/subscription";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { SubscriptionTier } from "@/lib/generated/prisma/enums";
 
 export default async function BillingPage() {
   await requireAuthenticatedUser();
   const subscription = await getUserSubscription();
   const currentTier = subscription?.tier ?? "FREE";
+  const isExistingPaidSub =
+    subscription !== null &&
+    subscription.tier !== "FREE" &&
+    (subscription.status === "ACTIVE" || subscription.status === "PAST_DUE");
+
+  const pendingTier = subscription?.pendingTier ?? null;
+  const pendingSessionsPerMonth = subscription?.pendingSessionsPerMonth ?? null;
+  const renewalDate = subscription?.currentPeriodEnd
+    ? subscription.currentPeriodEnd.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
 
   return (
     <div className="min-h-screen bg-zinc-50 px-4 py-12">
       <div className="mx-auto max-w-4xl">
         <h1 className="mb-2 text-2xl font-semibold text-zinc-900">
-          Choose your plan
+          {isExistingPaidSub ? "Manage your plan" : "Choose your plan"}
         </h1>
-        <p className="mb-10 text-sm text-zinc-500">
+        <p className="mb-4 text-sm text-zinc-500">
           Current plan:{" "}
-          <span className="font-medium text-zinc-700">
-            {TIER_LABELS[currentTier]}
-          </span>
+          <span className="font-medium text-zinc-700">{TIER_LABELS[currentTier]}</span>
         </p>
+
+        {pendingTier && renewalDate && (
+          <div className="mb-6 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            Your plan will change to{" "}
+            <span className="font-medium">{TIER_LABELS[pendingTier]}</span> on {renewalDate}.
+          </div>
+        )}
+
+        {isExistingPaidSub &&
+          hasSessionsAccess(currentTier) &&
+          subscription !== null && (
+            <SessionManagement
+              sessionsRemaining={subscription.sessionsRemaining ?? 0}
+              sessionsPerMonth={subscription.sessionsPerMonth ?? 0}
+              pendingSessionsPerMonth={pendingSessionsPerMonth}
+              renewalDate={renewalDate}
+            />
+          )}
 
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {/* FREE */}
@@ -47,7 +79,11 @@ export default async function BillingPage() {
             current={currentTier === "CORE"}
             action={
               currentTier !== "CORE" ? (
-                <CheckoutButton tier="CORE" label="Upgrade to Core" />
+                isExistingPaidSub ? (
+                  <ChangeTierButton tier="CORE" label="Switch to Core" />
+                ) : (
+                  <CheckoutButton tier="CORE" label="Upgrade to Core" />
+                )
               ) : null
             }
           />
@@ -65,7 +101,11 @@ export default async function BillingPage() {
             current={currentTier === "AI"}
             action={
               currentTier !== "AI" ? (
-                <CheckoutButton tier="AI" label="Upgrade to AI" />
+                isExistingPaidSub ? (
+                  <ChangeTierButton tier="AI" label="Switch to AI" />
+                ) : (
+                  <CheckoutButton tier="AI" label="Upgrade to AI" />
+                )
               ) : null
             }
           />
@@ -78,12 +118,16 @@ export default async function BillingPage() {
             features={[
               "Everything in Core",
               "Live 1:1 sessions with tutor",
-              "Sessions carry over for up to 1 month",
+              "Up to 2 unused sessions carry over each month",
             ]}
             current={currentTier === "COACH"}
             action={
               currentTier !== "COACH" ? (
-                <SessionCheckoutForm tier="COACH" label="Get Coach" />
+                isExistingPaidSub ? (
+                  <ChangeTierSessionForm tier="COACH" label="Switch to Coach" />
+                ) : (
+                  <SessionCheckoutForm tier="COACH" label="Get Coach" />
+                )
               ) : null
             }
           />
@@ -98,17 +142,87 @@ export default async function BillingPage() {
               "Everything in Core",
               "AI Voice Tutor for only $25/mo (save $10)",
               "Live 1:1 sessions with tutor",
-              "Sessions carry over for up to 1 month",
+              "Up to 2 unused sessions carry over each month",
             ]}
             current={currentTier === "PREMIUM"}
             action={
               currentTier !== "PREMIUM" ? (
-                <SessionCheckoutForm tier="PREMIUM" label="Get Premium" />
+                isExistingPaidSub ? (
+                  <ChangeTierSessionForm tier="PREMIUM" label="Switch to Premium" />
+                ) : (
+                  <SessionCheckoutForm tier="PREMIUM" label="Get Premium" />
+                )
               ) : null
             }
           />
         </div>
       </div>
+    </div>
+  );
+}
+
+function SessionManagement({
+  sessionsRemaining,
+  sessionsPerMonth,
+  pendingSessionsPerMonth,
+  renewalDate,
+}: {
+  sessionsRemaining: number;
+  sessionsPerMonth: number;
+  pendingSessionsPerMonth: number | null;
+  renewalDate: string | null;
+}) {
+  const displayedPerMonth = pendingSessionsPerMonth ?? sessionsPerMonth;
+
+  return (
+    <div className="mb-8 rounded-lg border border-zinc-200 bg-white p-6">
+      <h2 className="mb-4 text-base font-semibold text-zinc-900">Live sessions</h2>
+      <div className="mb-4 flex gap-8">
+        <div>
+          <p className="text-xs text-zinc-500">Remaining this month</p>
+          <p className="text-2xl font-semibold text-zinc-900">{sessionsRemaining}</p>
+        </div>
+        <div>
+          <p className="text-xs text-zinc-500">
+            {pendingSessionsPerMonth ? "Sessions next month" : "Sessions per month"}
+          </p>
+          <p className="text-2xl font-semibold text-zinc-900">{displayedPerMonth}</p>
+          {pendingSessionsPerMonth && renewalDate && (
+            <p className="mt-0.5 text-xs text-amber-700">Updates on {renewalDate}</p>
+          )}
+        </div>
+        {renewalDate && (
+          <div>
+            <p className="text-xs text-zinc-500">Next renewal</p>
+            <p className="text-sm font-medium text-zinc-700">{renewalDate}</p>
+          </div>
+        )}
+      </div>
+      <form action={updateSessionCount} className="flex items-end gap-3">
+        <div className="flex flex-col gap-1">
+          <label
+            htmlFor="sessions-update"
+            className="text-xs font-medium text-zinc-600"
+          >
+            Change sessions per month (1–16)
+          </label>
+          <input
+            id="sessions-update"
+            name="sessions"
+            type="number"
+            min={1}
+            max={16}
+            defaultValue={sessionsPerMonth}
+            className="w-24 rounded-md border border-zinc-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+          />
+        </div>
+        <Button type="submit" variant="outline" className="text-sm">
+          Update
+        </Button>
+      </form>
+      <p className="mt-2 text-xs text-zinc-400">
+        Increases take effect immediately. Decreases take effect at your next renewal. Unused sessions carry over (max 2).
+      </p>
     </div>
   );
 }
@@ -176,6 +290,17 @@ function CheckoutButton({ tier, label }: { tier: string; label: string }) {
   );
 }
 
+function ChangeTierButton({ tier, label }: { tier: SubscriptionTier; label: string }) {
+  return (
+    <form action={changeTier}>
+      <input type="hidden" name="tier" value={tier} />
+      <Button type="submit" variant="outline" className="w-full">
+        {label}
+      </Button>
+    </form>
+  );
+}
+
 function SessionCheckoutForm({ tier, label }: { tier: string; label: string }) {
   return (
     <form action={createCheckoutSession} className="flex flex-col gap-3">
@@ -197,7 +322,38 @@ function SessionCheckoutForm({ tier, label }: { tier: string; label: string }) {
           className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
         />
         <p className="text-xs text-zinc-400">
-          Unused sessions carry over for up to 1 month.
+          Up to 2 unused sessions carry over each month.
+        </p>
+      </div>
+      <Button type="submit" className="w-full">
+        {label}
+      </Button>
+    </form>
+  );
+}
+
+function ChangeTierSessionForm({ tier, label }: { tier: SubscriptionTier; label: string }) {
+  return (
+    <form action={changeTier} className="flex flex-col gap-3">
+      <input type="hidden" name="tier" value={tier} />
+      <div className="flex flex-col gap-1">
+        <label
+          htmlFor={`change-sessions-${tier}`}
+          className="text-xs font-medium text-zinc-600"
+        >
+          Sessions per month (1–16) — ${SESSION_PRICE_DOLLARS}/session
+        </label>
+        <input
+          id={`change-sessions-${tier}`}
+          name="sessions"
+          type="number"
+          min={1}
+          max={16}
+          defaultValue={DEFAULT_SESSIONS}
+          className="rounded-md border border-zinc-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+        />
+        <p className="text-xs text-zinc-400">
+          Up to 2 unused sessions carry over each month.
         </p>
       </div>
       <Button type="submit" className="w-full">

@@ -1,5 +1,13 @@
 import type { SubscriptionStatus, SubscriptionTier } from "./generated/prisma/enums";
 
+export const TIER_RANK: Record<SubscriptionTier, number> = {
+  FREE: 0,
+  CORE: 1,
+  AI: 2,
+  COACH: 3,
+  PREMIUM: 4,
+};
+
 export const TIER_LABELS: Record<SubscriptionTier, string> = {
   FREE: "Free",
   CORE: "Core",
@@ -68,10 +76,6 @@ export function tierFromPriceIds(priceIds: string[]): SubscriptionTier {
   return "FREE";
 }
 
-export function rolloverSessions(
-  current: number,
-  perMonth: number,
-): number {
-  const cap = perMonth * 2;
-  return Math.min(current + perMonth, cap);
+export function rolloverSessions(current: number, perMonth: number): number {
+  return Math.min(current, 2) + perMonth;
 }

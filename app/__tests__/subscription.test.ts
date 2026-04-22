@@ -64,24 +64,28 @@ describe("tierFromPriceIds", () => {
 });
 
 describe("rolloverSessions", () => {
-  it("adds perMonth to current remaining", () => {
-    expect(rolloverSessions(3, 5)).toBe(8);
+  it("carries over up to 2 unused sessions", () => {
+    expect(rolloverSessions(3, 5)).toBe(7);
   });
 
-  it("caps at 2x perMonth", () => {
-    expect(rolloverSessions(5, 5)).toBe(10);
+  it("carries over exactly 2 when remaining is 2", () => {
+    expect(rolloverSessions(2, 5)).toBe(7);
   });
 
-  it("does not exceed cap when current is at max", () => {
-    expect(rolloverSessions(10, 5)).toBe(10);
+  it("caps rollover at 2 even when more sessions remain", () => {
+    expect(rolloverSessions(10, 5)).toBe(7);
   });
 
-  it("handles zero remaining", () => {
+  it("carries over 0 when none remain", () => {
     expect(rolloverSessions(0, 5)).toBe(5);
   });
 
-  it("caps correctly with 16 sessions", () => {
-    expect(rolloverSessions(20, 16)).toBe(32);
+  it("carries over 1 when only 1 remains", () => {
+    expect(rolloverSessions(1, 5)).toBe(6);
+  });
+
+  it("caps rollover at 2 with 16 sessions per month", () => {
+    expect(rolloverSessions(20, 16)).toBe(18);
   });
 });
 

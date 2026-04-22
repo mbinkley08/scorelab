@@ -43,8 +43,8 @@ All tables, fields, indexes, and constraints. This is the authoritative data mod
 ### Enums
 
 ```
-Role:               PARENT | TUTOR | ADMIN
-SubscriptionTier:   FREE | CORE | AI | PREMIUM
+Role:               PARENT | STUDENT | TUTOR | ADMIN
+SubscriptionTier:   FREE | CORE | AI | COACH | PREMIUM
 SubscriptionStatus: ACTIVE | CANCELED | PAST_DUE | INCOMPLETE
 TestName:           ACT | SAT
 SectionName:        MATH | ENGLISH | READING | SCIENCE | WRITING
@@ -74,6 +74,7 @@ users
 studentProfiles
   id                  String        @id @default(cuid())
   parentUserId        String
+  googleId            String        @unique   (the student's Google account ID; used for sign-in matching)
   firstName           String
   dateOfBirth         DateTime
   gradeLevel          Int?          (nullable — not all students are in a standard grade)
@@ -82,24 +83,30 @@ studentProfiles
 
   parent              users         @relation(parentUserId)
   @@index([parentUserId])
+  @@index([googleId])
 
   COPPA NOTE: No email address is stored for student profiles.
   All communication goes to the parent's email. No profile photos.
   Only firstName is collected — no last name required at the student level.
+  googleId is stored to support Google OAuth sign-in; it is not a contact detail.
 
 subscriptions
-  id                  String        @id @default(cuid())
-  userId              String
-  tier                SubscriptionTier
-  status              SubscriptionStatus
-  stripeSubscriptionId  String      @unique
-  stripeCustomerId    String
-  currentPeriodEnd    DateTime
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
+  id                        String        @id @default(cuid())
+  studentProfileId          String        @unique   (one subscription per student)
+  tier                      SubscriptionTier
+  status                    SubscriptionStatus
+  stripeSubscriptionId      String?       @unique   (null on FREE tier — no Stripe subscription)
+  stripeCustomerId          String?       (null on FREE tier; belongs to the parent Stripe customer)
+  sessionsPerMonth          Int?          (COACH and PREMIUM only; null on other tiers)
+  sessionsRemaining         Int?          (COACH and PREMIUM only; shared bank of available sessions)
+  pendingTier               SubscriptionTier?   (downgrade queued for next billing renewal)
+  pendingSessionsPerMonth   Int?          (session count decrease queued for next renewal)
+  currentPeriodEnd          DateTime?     (null on FREE tier)
+  createdAt                 DateTime      @default(now())
+  updatedAt                 DateTime      @updatedAt
 
-  user                users         @relation(userId)
-  @@index([userId])
+  studentProfile            studentProfiles   @relation(studentProfileId)
+  @@index([studentProfileId])
   @@index([stripeSubscriptionId])
 ```
 
@@ -347,8 +354,9 @@ Redis is used for four purposes. All keys are namespaced. Redis is not the sourc
 | Data point | Parent | Student (under 18) | Tutor |
 |---|---|---|---|
 | Email address | Yes | **No** | Yes |
+| Google account ID (googleId) | Yes | Yes — required for sign-in | Yes |
 | Full name | Yes | First name only | Yes |
-| Date of birth | No | Yes (age verification only) | No |
+| Date of birth | No | Yes (age gate + personalization) | No |
 | Grade level | No | Optional | No |
 | Billing address | Yes (Stripe) | **No** | No |
 | Payment method | Yes (Stripe, tokenized) | **No** | No |

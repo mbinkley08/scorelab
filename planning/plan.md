@@ -20,11 +20,13 @@ The critical path runs through auth → assessment engine → content delivery �
 - Docker Compose for local development (Next.js, PostgreSQL, Redis, Python service)
 - Next.js app scaffolded: App Router, TypeScript strict mode, Tailwind CSS, shadcn/ui, ESLint, Prettier
 - Python/FastAPI service scaffolded: Ruff linting, basic health check endpoint
-- PostgreSQL schema v1 via Prisma migrations: users, parents, students, subscriptions tables
-- NextAuth.js configured: Google OAuth2 sign-in
+- PostgreSQL schema v1 via Prisma migrations: users, studentProfiles (with googleId for student OAuth), subscriptions (per-student — one subscription row per StudentProfile)
+- NextAuth.js configured: Google OAuth2 sign-in for all user types (parents, students, tutors, admins); sign-in page handles both by looking up the authenticated googleId in both `users` and `studentProfiles`
 - COPPA DOB gate: DOB collected during sign-up; if under 18, flow redirects — "Your parent or guardian will need to complete the sign-up process." The under-18 user cannot proceed independently.
-- Parent account model: parent is the legal account owner; student profile is created and owned by the parent
-- Stripe integration: subscription plans defined (Free/Core/AI/Coach/Premium), checkout flow, webhook handling for subscription lifecycle events (created, updated, canceled, payment failed); COACH and PREMIUM use a quantity-based session price ($30/session, 1–16 sessions); any tier can purchase a one-time session pack (1–5 sessions, $35/session — $5/session premium over subscription rate to incentivize COACH/PREMIUM signup); all sessions share a single `sessionsRemaining` bank; at renewal, rollover is capped at a flat 2 sessions regardless of tier (see ADR-004)
+- Parent account model: parent is the legal account owner; student profiles are created and owned by the parent; parent links the student's Google account (by Gmail address) during student profile creation so the student can sign in independently
+- Student auth: Google OAuth only; no username/password path; a student whose parent has not linked a Google account cannot sign in independently — the parent manages that student via the parent dashboard
+- Per-student subscriptions: each StudentProfile has exactly one Subscription record; a parent with multiple students manages each student's plan separately from the billing page; all students share the same Stripe customer (the parent), but each has their own Stripe subscription
+- Stripe integration: subscription plans defined (Free/Core/AI/Coach/Premium), checkout flow, webhook handling for subscription lifecycle events (created, updated, canceled, payment failed); COACH and PREMIUM use a quantity-based session price ($30/session, 1–16 sessions); any tier can purchase a one-time session pack (1–5 sessions, $35/session — $5/session premium over subscription rate to incentivize COACH/PREMIUM signup); all sessions share a single `sessionsRemaining` bank per student; at renewal, rollover is capped at a flat 2 sessions regardless of tier (see ADR-004)
   - **Important:** Stripe can be configured and tested in Phase 0 using Stripe test mode. Live payment collection requires the business to be legally registered first — see legal note below.
 - **Legal prerequisite — Florida business registration:** Before the platform accepts real payments, the business must be registered with the Florida Division of Corporations (sunbiz.org). This is a legal requirement for collecting money as a business entity in Florida. Complete this before switching Stripe from test mode to live mode. Budget ~1–2 weeks for state processing time.
 - `.env` and `.env.example` at repo root; all secrets in Secrets Manager pattern documented
@@ -35,7 +37,7 @@ The critical path runs through auth → assessment engine → content delivery �
 
 ### Definition of Done
 
-A parent can visit the site, read what it is, sign up with Google, hit the COPPA gate if under-18, create a student profile, select a subscription tier, and pay via Stripe. The student account exists in the database. No tutoring features work yet — but the entire infrastructure does.
+A parent can visit the site, read what it is, sign up with Google, hit the COPPA gate if under-18, create a student profile (linking the student's Gmail address), select a subscription tier per student, and pay via Stripe. The student can sign in independently via their own Google account and reach the student dashboard. Each student has their own subscription record in the database. No tutoring features work yet — but the entire infrastructure does.
 
 ---
 
@@ -201,7 +203,7 @@ These are intentionally out of scope for V1. They are documented here so that da
 
 | Phase | Key deliverable | Definition of done |
 |---|---|---|
-| 0 | Foundation & infrastructure | Parent can sign up, hit COPPA gate, create student, subscribe via Stripe |
+| 0 | Foundation & infrastructure | Parent can sign up, hit COPPA gate, create student (linking student's Google account), subscribe per student via Stripe; student can sign in independently |
 | 1 | Assessment engine | Student completes diagnostic; results broken down by domain and question type |
 | 2 | Content & communication | Videos watchable; messaging live and immutable; subscription gating enforced |
 | 3 | Analytics, scheduling, tutor tools | Progress graphs live; sessions bookable; tutor dashboard complete |

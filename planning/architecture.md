@@ -129,8 +129,15 @@ app/
 │   └── sign-up/
 │       ├── page.tsx            # Step 1: Google OAuth
 │       ├── dob/page.tsx        # Step 2: DOB gate (COPPA)
-│       └── student/page.tsx    # Step 3: Student profile + test enrollment
-├── (app)/                      # Authenticated — parent/student
+│       └── students/page.tsx   # Step 3: Add students, select auth method per student, select tier per student
+├── (parent)/                   # Authenticated — PARENT role
+│   ├── dashboard/page.tsx      # Overview of all students, quick links
+│   ├── students/[studentId]/
+│   │   ├── progress/page.tsx   # Score graphs for this student
+│   │   └── messages/page.tsx   # Read-only message history for this student
+│   ├── billing/page.tsx        # Per-student subscriptions, upgrade/downgrade, session packs
+│   └── account/page.tsx        # Parent account settings, add/remove students
+├── (student)/                  # Authenticated — STUDENT role
 │   ├── dashboard/page.tsx
 │   ├── tests/
 │   │   ├── page.tsx            # Test enrollment overview
@@ -141,15 +148,15 @@ app/
 │   ├── videos/
 │   │   ├── page.tsx            # Library browse
 │   │   └── [videoId]/page.tsx  # Playback
-│   ├── messages/page.tsx
-│   ├── schedule/page.tsx
+│   ├── messages/page.tsx       # Messaging with tutor
+│   ├── schedule/page.tsx       # View scheduled sessions
 │   └── ai-tutor/page.tsx
-├── (tutor)/                    # Authenticated — tutor role only
+├── (tutor)/                    # Authenticated — TUTOR role
 │   ├── dashboard/page.tsx      # Student roster + session prep
 │   ├── students/[studentId]/page.tsx
 │   ├── messages/page.tsx
 │   └── content/page.tsx        # Video upload
-├── (admin)/                    # Authenticated — admin role only
+├── (admin)/                    # Authenticated — ADMIN role
 │   ├── users/page.tsx
 │   ├── subscriptions/page.tsx
 │   ├── content/page.tsx
@@ -164,43 +171,69 @@ app/
     ├── videos/route.ts
     ├── schedule/route.ts
     ├── analytics/route.ts
-    ├── ai/session/route.ts     # Proxy to Python service
-    ├── stripe/session-pack/route.ts  # One-time session pack checkout
-    └── cron/session-balance-alert/route.ts  # Vercel Cron Job — low-session balance notification (CRON_SECRET protected)
+    ├── ai/session/route.ts              # Proxy to Python service
+    ├── stripe/session-pack/route.ts     # One-time session pack checkout
+    └── cron/session-balance-alert/route.ts
 ```
 
 **Middleware (`middleware.ts`):**
-- Unauthenticated users accessing `(app)/`, `(tutor)/`, or `(admin)/` routes are redirected to `/sign-in`
+- Unauthenticated users accessing `(parent)/`, `(student)/`, `(tutor)/`, or `(admin)/` routes are redirected to `/sign-in`
+- STUDENT role users accessing `(parent)/` routes get a 403 (and vice versa — parents cannot access student routes)
 - Authenticated users without the tutor role accessing `(tutor)/` routes get a 403
 - Authenticated users without the admin role accessing `(admin)/` routes get a 403
-- Subscription check for gated routes: users on Free tier accessing Core/AI/Premium content get an upgrade page
+- Subscription check for gated routes: students on Free tier accessing Core/AI/Premium content get an upgrade prompt (directed at their parent)
 - All checks happen server-side in middleware — not just hidden in the UI
 
 ---
 
 ## Auth Architecture
 
+All users authenticate via Google OAuth — parents, students, tutors, and admins. There is no username/password path. Students never self-register; their accounts are always created by a parent who links the student's Google account during onboarding.
+
+This is a deliberate decision: if a student is not old enough or internet-savvy enough to have a Google account, they should not be independently signing in, scheduling sessions, or managing their own account. The parent handles it for them. Google's account infrastructure (password management, 2FA, recovery) handles credential security — we don't re-invent it.
+
+### Parent / Tutor / Admin Sign-In
+
 ```
 1. User clicks "Sign in with Google"
 2. NextAuth.js redirects to Google OAuth2 consent screen
 3. Google redirects back to /api/auth/callback/google with auth code
-4. NextAuth.js exchanges auth code for Google user profile
+4. NextAuth.js exchanges auth code for Google user profile (email, googleId, name)
 5. If new user: redirect to /sign-up/dob
-6. DOB gate: if age < 18, show "Your parent or guardian must complete sign-up"
-   and halt — the under-18 user cannot proceed
-7. If age >= 18 (parent): continue to student profile creation
-8. Parent creates student profile; selects test enrollment(s)
-9. NextAuth.js creates JWT session; set as httpOnly cookie
-10. All subsequent requests include the session cookie automatically
+6. DOB gate: if age < 18, show "Your parent or guardian must complete sign-up" — halt
+7. If age >= 18: assign PARENT role, continue to student profile creation
+8. Parent adds student(s): name, DOB, grade level, and the student's Gmail address
+9. System stores the student's googleId on their StudentProfile
+10. NextAuth.js creates JWT session; stored as httpOnly cookie
 11. Middleware validates session on every protected route
 ```
 
-**Session data stored in JWT:**
-- `userId` — parent's user ID
-- `role` — `parent`, `tutor`, or `admin`
-- `subscriptionTier` — `free`, `core`, `ai`, or `premium`; refreshed on Stripe webhook events
+### Student Sign-In
 
-**Why httpOnly cookie:** Same reasoning as Project Bourne — localStorage is accessible to JavaScript and vulnerable to XSS. httpOnly cookie is not. This is a security requirement, not a preference. Especially important here because sessions involve minor students' data.
+```
+1. Student clicks "Sign in with Google" on the same sign-in page
+2. NextAuth.js retrieves Google user profile
+3. NextAuth.js checks if a StudentProfile exists with this googleId
+4. If found: JWT session created with role: STUDENT, studentProfileId, parentUserId
+5. If not found: redirect to a "No account found" page that tells the student
+   to ask their parent to link their Google account
+```
+
+**Why students use the same sign-in page:** There is no reason to maintain separate URLs. The backend distinguishes role by whether the googleId matches a User row (parent/tutor/admin) or a StudentProfile row (student). One sign-in button, one flow.
+
+### Session Data Stored in JWT
+
+**Parent / Tutor / Admin session:**
+- `userId` — the authenticated user's ID
+- `role` — `PARENT`, `TUTOR`, or `ADMIN`
+
+**Student session:**
+- `studentProfileId` — the specific StudentProfile that signed in
+- `parentUserId` — the owning parent's userId (used for authorization scope checks)
+- `role` — `STUDENT`
+- `subscriptionTier` — this student's current subscription tier; refreshed on Stripe webhook events
+
+**Why httpOnly cookie:** localStorage is accessible to JavaScript and vulnerable to XSS. httpOnly cookie is not. This is a security requirement, not a preference — doubly important because student sessions involve minors' data.
 
 ---
 
@@ -212,21 +245,25 @@ All tables managed via Prisma migrations. No schema changes outside migration fi
 users
 ├── id, email, googleId, name, role (PARENT | TUTOR | ADMIN)
 ├── createdAt, updatedAt
-└── linked to: studentProfiles (if PARENT), subscriptions
+└── linked to: studentProfiles (if PARENT)
 
 studentProfiles
-├── id, parentUserId, name, dateOfBirth, gradeLevel
+├── id, parentUserId, googleId, name, dateOfBirth, gradeLevel
+│     googleId — the student's Google account ID; used to match them on sign-in
+│     set by the parent during student profile creation
 ├── createdAt, updatedAt
-└── linked to: testEnrollments, testAttempts, messages, aiSessions
+└── linked to: testEnrollments, testAttempts, messages, aiSessions, subscription
 
 subscriptions
-├── id, userId, tier (FREE | CORE | AI | COACH | PREMIUM)
+├── id, studentProfileId, tier (FREE | CORE | AI | COACH | PREMIUM)
 ├── stripeSubscriptionId, stripeCustomerId
 ├── status (ACTIVE | CANCELED | PAST_DUE)
 ├── sessionsPerMonth (nullable — COACH and PREMIUM only)
 ├── sessionsRemaining — shared bank for subscription sessions and one-off purchased sessions; at billing renewal, capped at flat 2 before new month's allocation is added; no tracking of session origin or vintage
+├── pendingTier (nullable — downgrade queued for next renewal)
+├── pendingSessionsPerMonth (nullable — session count decrease queued for next renewal)
 ├── currentPeriodEnd, createdAt, updatedAt
-└── linked to: user
+└── linked to: studentProfile
 
 tests
 ├── id, name (ACT | SAT | ...), active, createdAt
@@ -474,7 +511,9 @@ Cloudflare Stream ◄──── video upload/delivery (separate from AWS stack
 | Concern | Approach |
 |---|---|
 | Auth tokens | httpOnly cookie — never localStorage |
+| Student auth | Google OAuth only — no username/password path; student's googleId is linked by the parent during onboarding |
 | COPPA DOB gate | Under-18 users cannot complete sign-up independently; parent account is the legal owner |
+| Student sign-in isolation | STUDENT role sessions cannot access parent routes; parent sessions cannot access student routes — enforced in middleware |
 | Secrets | AWS Secrets Manager in production; `.env` locally (gitignored) |
 | Input validation | Zod schemas on all Next.js API route inputs; Pydantic on all Python service inputs |
 | SQL injection | Parameterized queries via Prisma — no string interpolation in queries |

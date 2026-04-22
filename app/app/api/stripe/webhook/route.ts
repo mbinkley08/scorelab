@@ -6,7 +6,9 @@ import {
   stripeStatusToSubscriptionStatus,
   tierFromPriceIds,
   rolloverSessions,
+  TIER_RANK,
 } from "@/lib/subscription";
+import type { SubscriptionTier } from "@/lib/generated/prisma/enums";
 
 export async function POST(req: NextRequest) {
   const body = await req.text();
@@ -50,9 +52,23 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ received: true });
 }
 
+// Only fires for first-time subscribers. changeTier() handles tier changes for
+// existing subscribers without going through Stripe Checkout.
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+  if (session.mode !== "subscription") return;
+
   const userId = session.metadata?.userId;
   if (!userId || !session.subscription || !session.customer) return;
+
+  const existingActive = await db.subscription.findFirst({
+    where: { userId, status: "ACTIVE" },
+  });
+  if (existingActive) {
+    console.warn(
+      `Checkout completed for user ${userId} who already has active sub ${existingActive.id} — skipping`,
+    );
+    return;
+  }
 
   const stripeSubscription = await stripe.subscriptions.retrieve(
     session.subscription as string,
@@ -99,37 +115,79 @@ async function handleSubscriptionUpdated(subscription: Stripe.Subscription) {
   if (!existing) return;
 
   const priceIds = subscription.items.data.map((i) => i.price.id);
-  const tier = tierFromPriceIds(priceIds);
-  const status = stripeStatusToSubscriptionStatus(subscription.status);
+  const newTier = tierFromPriceIds(priceIds);
+  const newStatus = stripeStatusToSubscriptionStatus(subscription.status);
 
   const sessionItem = subscription.items.data.find(
     (i) => i.price.id === process.env.STRIPE_PRICE_ID_SESSION,
   );
-  const sessionsPerMonth = sessionItem?.quantity ?? null;
+  const newSessionsPerMonth = sessionItem?.quantity ?? null;
 
   const newPeriodEnd = new Date(subscription.items.data[0].current_period_end * 1000);
+  const isNewPeriod = newPeriodEnd.getTime() > (existing.currentPeriodEnd?.getTime() ?? 0);
 
-  let sessionsRemaining = existing.sessionsRemaining;
-  if (sessionsPerMonth !== null && sessionsPerMonth !== existing.sessionsPerMonth) {
-    sessionsRemaining = sessionsPerMonth;
-  } else if (
-    sessionsPerMonth !== null &&
-    existing.sessionsRemaining !== null &&
-    newPeriodEnd.getTime() > (existing.currentPeriodEnd?.getTime() ?? 0)
-  ) {
-    sessionsRemaining = rolloverSessions(existing.sessionsRemaining, sessionsPerMonth);
+  if (isNewPeriod) {
+    const activeTier = existing.pendingTier ?? newTier;
+    const activeSessionsPerMonth = existing.pendingSessionsPerMonth ?? newSessionsPerMonth;
+    const newRemaining = computeRenewalSessions(
+      existing.sessionsRemaining,
+      activeSessionsPerMonth,
+    );
+
+    await db.subscription.update({
+      where: { stripeSubscriptionId: subscription.id },
+      data: {
+        tier: activeTier,
+        status: newStatus,
+        currentPeriodEnd: newPeriodEnd,
+        sessionsPerMonth: activeSessionsPerMonth,
+        sessionsRemaining: newRemaining,
+        pendingTier: null,
+        pendingSessionsPerMonth: null,
+      },
+    });
+    return;
   }
 
-  await db.subscription.update({
-    where: { stripeSubscriptionId: subscription.id },
-    data: {
-      tier,
-      status,
-      currentPeriodEnd: newPeriodEnd,
-      sessionsPerMonth,
-      sessionsRemaining,
-    },
-  });
+  const isUpgrade = TIER_RANK[newTier] > TIER_RANK[existing.tier as SubscriptionTier];
+  const isDowngrade = TIER_RANK[newTier] < TIER_RANK[existing.tier as SubscriptionTier];
+
+  if (isUpgrade) {
+    await db.subscription.update({
+      where: { stripeSubscriptionId: subscription.id },
+      data: {
+        tier: newTier,
+        status: newStatus,
+        currentPeriodEnd: newPeriodEnd,
+        sessionsPerMonth: newSessionsPerMonth,
+        sessionsRemaining: computeUpgradeSessions(
+          existing.sessionsRemaining,
+          newSessionsPerMonth,
+        ),
+        pendingTier: null,
+        pendingSessionsPerMonth: null,
+      },
+    });
+  } else if (isDowngrade) {
+    await db.subscription.update({
+      where: { stripeSubscriptionId: subscription.id },
+      data: {
+        pendingTier: newTier,
+        pendingSessionsPerMonth: newSessionsPerMonth,
+        status: newStatus,
+      },
+    });
+  } else {
+    // Same tier — session count change or status-only change
+    const isSessionChange = newSessionsPerMonth !== existing.sessionsPerMonth;
+    await db.subscription.update({
+      where: { stripeSubscriptionId: subscription.id },
+      data: {
+        status: newStatus,
+        ...(isSessionChange ? { pendingSessionsPerMonth: newSessionsPerMonth } : {}),
+      },
+    });
+  }
 }
 
 async function handleSubscriptionDeleted(subscription: Stripe.Subscription) {
@@ -146,4 +204,22 @@ async function handlePaymentFailed(invoice: Stripe.Invoice) {
     where: { stripeSubscriptionId: subscriptionId as string },
     data: { status: "PAST_DUE" },
   });
+}
+
+function computeRenewalSessions(
+  currentRemaining: number | null,
+  newPerMonth: number | null,
+): number | null {
+  if (newPerMonth === null) return null;
+  if (currentRemaining === null) return newPerMonth;
+  return rolloverSessions(currentRemaining, newPerMonth);
+}
+
+function computeUpgradeSessions(
+  currentRemaining: number | null,
+  newPerMonth: number | null,
+): number | null {
+  if (newPerMonth === null) return null;
+  if (currentRemaining === null) return newPerMonth;
+  return currentRemaining;
 }

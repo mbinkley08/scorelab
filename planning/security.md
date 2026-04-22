@@ -24,9 +24,13 @@ The platform handles three categories of sensitive data: minor students' educati
 
 ### Provider
 
-Google OAuth2 via NextAuth.js. No passwords are stored or managed by ScoreLab. All credential management is delegated to Google.
+Google OAuth2 via NextAuth.js for all user types — parents, students, tutors, and admins. No passwords are stored or managed by ScoreLab. All credential management is delegated to Google.
 
 **Why no passwords:** Passwords require hashing, salting, breach monitoring, reset flows, and complexity enforcement. Delegating auth to Google eliminates this entire attack surface. A compromised Google account is Google's security problem, not ours — and Google has far better account recovery and MFA than any custom implementation.
+
+**Why students also use Google OAuth:** If a student is not old enough or internet-savvy enough to have a Google account, they should not be independently managing sessions, messaging tutors, or accessing their own account. A parent manages those students directly via the parent dashboard. This is a deliberate design choice — not a limitation.
+
+**Student account linking:** Students do not self-register. A parent enters the student's Gmail address during student profile creation; the system stores the student's `googleId` on their `StudentProfile`. When the student clicks "Sign in with Google," NextAuth.js matches the returned `googleId` to their profile. If no match is found, they are shown a "no account found — ask your parent to link your Google account" page.
 
 ### Session Management
 
@@ -35,8 +39,9 @@ Google OAuth2 via NextAuth.js. No passwords are stored or managed by ScoreLab. A
 - httpOnly: JavaScript cannot read it — XSS cannot steal it
 - Secure: only transmitted over HTTPS
 - SameSite=Lax: CSRF protection for top-level navigations
-- Session contains: `userId`, `role`, `subscriptionTier`
-- `subscriptionTier` in the session is refreshed on every Stripe webhook event — no polling, no stale tier
+- Parent/tutor/admin session contains: `userId`, `role`
+- Student session contains: `studentProfileId`, `parentUserId`, `role: STUDENT`, `subscriptionTier`
+- `subscriptionTier` in the student session is refreshed on every Stripe webhook event — no polling, no stale tier
 
 ### CSRF Protection
 
@@ -66,7 +71,8 @@ The sign-up flow collects date of birth before any account is created. Age is ca
 Every student profile is owned by a parent `users` record. The parent account is the legal entity responsible for the student's data. Student profiles cannot exist without a parent account.
 
 - Parent provides verifiable consent by completing account creation and accepting the terms of service (which explicitly state they are signing up on behalf of a minor)
-- No student under 18 has a direct login — they access the platform through the parent's session context, or via a student-specific access code that the parent shares (V2+ consideration)
+- Students sign in independently via their own Google account, but their account is created and linked by the parent — the parent is still the legal owner of record
+- A student who does not have a Google account cannot sign in; the parent manages that student directly via the parent dashboard
 
 ### Data Minimization for Students
 
@@ -91,15 +97,16 @@ When a parent requests account deletion, all student data is deleted. See `data.
 
 ### Role-Based Access
 
-Three roles: `PARENT`, `TUTOR`, `ADMIN`.
+Four roles: `PARENT`, `STUDENT`, `TUTOR`, `ADMIN`.
 
 | Route group | Required role |
 |---|---|
-| `(app)/` | Any authenticated user |
+| `(parent)/` | PARENT only |
+| `(student)/` | STUDENT only |
 | `(tutor)/` | TUTOR or ADMIN |
 | `(admin)/` | ADMIN only |
 
-Role checks are enforced in Next.js middleware (`middleware.ts`) before the page renders. A role check failure returns a redirect to the dashboard, not a 403 — no role information is leaked to the client.
+Role checks are enforced in Next.js middleware (`middleware.ts`) before the page renders. A role check failure returns a redirect to the sign-in page — no role information is leaked to the client. PARENT sessions cannot reach `(student)/` routes, and STUDENT sessions cannot reach `(parent)/` routes — the isolation is bidirectional.
 
 ### Subscription Tier Enforcement
 
@@ -113,15 +120,20 @@ Subscription tier is never read from a query parameter or request body. It alway
 
 ### Row-Level Data Isolation
 
-A parent can only access their own students' data. A student (via parent session) can only access their own data. This is enforced by including `studentProfileId` or `parentUserId` in every query WHERE clause — not by trusting a client-supplied ID.
+A parent can only access their own students' data. A student can only access their own data. Both are enforced by scoping every query to the session identity — never trusting a client-supplied ID.
 
-**Pattern for every gated query:**
+**Pattern for parent-session queries:**
 ```
 Find testAttempt WHERE id = :attemptId AND studentProfileId IN
   (SELECT id FROM studentProfiles WHERE parentUserId = :sessionUserId)
 ```
 
-A parent supplying another student's `attemptId` gets a 404, not a 403 — no information about whether the resource exists for another user is leaked.
+**Pattern for student-session queries:**
+```
+Find testAttempt WHERE id = :attemptId AND studentProfileId = :sessionStudentProfileId
+```
+
+A user supplying another student's `attemptId` gets a 404, not a 403 — no information about whether the resource exists for another user is leaked.
 
 ---
 
@@ -187,7 +199,7 @@ Message and answer immutability are not just data integrity choices — they are
 **Two enforcement layers (both required):**
 
 Layer 1 — Prisma middleware:
-```typescript
+```text
 prisma.$use(async (params, next) => {
   const immutableModels = ['Message', 'StudentAnswer'];
   const blockedOps = ['update', 'updateMany', 'delete', 'deleteMany'];
@@ -199,7 +211,7 @@ prisma.$use(async (params, next) => {
 ```
 
 Layer 2 — Database-level trigger (in migration file):
-```sql
+```text
 CREATE OR REPLACE FUNCTION prevent_message_modification()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -222,7 +234,7 @@ Same trigger pattern applied to `student_answers`. Both layers must be present �
 
 Every incoming Stripe webhook is verified against Stripe's signature before any processing:
 
-```typescript
+```text
 const event = stripe.webhooks.constructEvent(
   rawBody,       // raw Buffer — NOT parsed JSON
   signature,     // from Stripe-Signature header
@@ -244,7 +256,7 @@ If `constructEvent` throws, the request is rejected with 400. No subscription st
 
 The Python AI service is protected by a shared secret API key. See `infrastructure-devops.md` for the networking context.
 
-```python
+```text
 @app.middleware("http")
 async def verify_internal_key(request: Request, call_next):
     key = request.headers.get("X-Internal-API-Key")

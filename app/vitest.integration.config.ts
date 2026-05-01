@@ -6,6 +6,7 @@ export default defineConfig({
     environment: "node",
     globals: true,
     include: ["**/*.integration.test.ts"],
+    passWithNoTests: true,
     testTimeout: 30000,
   },
   resolve: {

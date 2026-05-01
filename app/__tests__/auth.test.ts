@@ -17,12 +17,12 @@ const mockDb = await import("@/lib/db");
 const mockUserFindUnique = mockDb.db.user.findUnique as ReturnType<typeof vi.fn>;
 const mockStudentFindUnique = mockDb.db.studentProfile.findUnique as ReturnType<typeof vi.fn>;
 
-const jwtCallback = authOptions.callbacks!.jwt! as (params: {
+const jwtCallback = authOptions.callbacks!.jwt! as unknown as (params: {
   token: Record<string, unknown>;
   account: { providerAccountId: string } | null;
 }) => Promise<Record<string, unknown>>;
 
-const sessionCallback = authOptions.callbacks!.session! as (params: {
+const sessionCallback = authOptions.callbacks!.session! as unknown as (params: {
   session: { user: Record<string, unknown> };
   token: Record<string, unknown>;
 }) => Promise<{ user: Record<string, unknown> }>;

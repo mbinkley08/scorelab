@@ -43,15 +43,9 @@ export async function submitDob(
         email: session.user.email!,
         googleId: session.user.googleId,
         name: session.user.name!,
-        subscriptions: {
-          create: {
-            tier: "FREE",
-            status: "ACTIVE",
-          },
-        },
       },
     });
   }
 
-  redirect("/dashboard");
+  redirect("/parent/dashboard");
 }

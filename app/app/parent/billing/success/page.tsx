@@ -12,7 +12,7 @@ export default function BillingSuccessPage() {
           Your subscription is being activated. It will be reflected on your
           dashboard within a moment.
         </p>
-        <Link href="/dashboard">
+        <Link href="/parent/dashboard">
           <Button>Go to dashboard</Button>
         </Link>
       </div>

@@ -26,7 +26,7 @@ export default async function BillingPage({
   // Student selected — show tier management for that student
   if (selectedStudentId) {
     const student = students.find((s) => s.id === selectedStudentId);
-    if (!student) redirect("/billing");
+    if (!student) redirect("/parent/billing");
 
     const subscription = student.subscription;
     const currentTier = subscription?.tier ?? "FREE";
@@ -50,7 +50,7 @@ export default async function BillingPage({
       <div className="min-h-screen bg-zinc-50 px-4 py-12">
         <div className="mx-auto max-w-4xl">
           <Link
-            href="/billing"
+            href="/parent/billing"
             className="mb-6 inline-flex items-center gap-1 text-sm text-zinc-500 hover:text-zinc-900"
           >
             ← All students
@@ -200,7 +200,7 @@ export default async function BillingPage({
               <p className="text-sm text-zinc-500">
                 No students yet. Add a student from your dashboard first.
               </p>
-              <Link href="/dashboard">
+              <Link href="/parent/dashboard">
                 <Button>Go to dashboard</Button>
               </Link>
             </CardContent>
@@ -216,7 +216,7 @@ export default async function BillingPage({
                       <p className="font-medium text-zinc-900">{student.firstName}</p>
                       <p className="text-sm text-zinc-500">{TIER_LABELS[tier]}</p>
                     </div>
-                    <Link href={`/billing?student=${student.id}`}>
+                    <Link href={`/parent/billing?student=${student.id}`}>
                       <Button variant="outline" size="sm">
                         Manage Subscription →
                       </Button>

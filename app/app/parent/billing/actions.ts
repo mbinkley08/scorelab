@@ -19,7 +19,7 @@ async function requireOwnedStudent(userId: string, studentProfileId: string) {
     where: { id: studentProfileId, parentUserId: userId },
     include: { subscription: true },
   });
-  if (!student) redirect("/billing");
+  if (!student) redirect("/parent/billing");
   return student;
 }
 
@@ -37,12 +37,12 @@ export async function createCheckoutSession(formData: FormData) {
   const user = await requireAuthenticatedUser();
 
   const studentProfileId = formData.get("studentProfileId") as string;
-  if (!studentProfileId) redirect("/billing");
+  if (!studentProfileId) redirect("/parent/billing");
 
   const student = await requireOwnedStudent(user.id, studentProfileId);
 
   if (student.subscription?.status === "ACTIVE") {
-    redirect(`/billing?student=${studentProfileId}`);
+    redirect(`/parent/billing?student=${studentProfileId}`);
   }
 
   const tier = formData.get("tier") as string;
@@ -68,7 +68,7 @@ export async function createCheckoutSession(formData: FormData) {
       lineItems.push({ price: process.env.STRIPE_PRICE_ID_SESSION!, quantity: sessions });
       break;
     default:
-      redirect("/billing");
+      redirect("/parent/billing");
   }
 
   const stripeCustomerId = await findParentStripeCustomer(user.id);
@@ -76,8 +76,8 @@ export async function createCheckoutSession(formData: FormData) {
   const sessionParams: Parameters<typeof stripe.checkout.sessions.create>[0] = {
     mode: "subscription",
     line_items: lineItems,
-    success_url: `${process.env.NEXTAUTH_URL}/billing/success?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${process.env.NEXTAUTH_URL}/billing?student=${studentProfileId}`,
+    success_url: `${process.env.NEXTAUTH_URL}/parent/billing/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${process.env.NEXTAUTH_URL}/parent/billing?student=${studentProfileId}`,
     metadata: { studentProfileId },
   };
 
@@ -95,7 +95,7 @@ export async function changeTier(formData: FormData) {
   const user = await requireAuthenticatedUser();
 
   const studentProfileId = formData.get("studentProfileId") as string;
-  if (!studentProfileId) redirect("/billing");
+  if (!studentProfileId) redirect("/parent/billing");
 
   await requireOwnedStudent(user.id, studentProfileId);
 
@@ -110,7 +110,7 @@ export async function changeTier(formData: FormData) {
   });
   if (!existing?.stripeSubscriptionId ||
       !["ACTIVE", "PAST_DUE"].includes(existing.status)) {
-    redirect(`/billing?student=${studentProfileId}`);
+    redirect(`/parent/billing?student=${studentProfileId}`);
   }
 
   if (newTier === "FREE") {
@@ -121,7 +121,7 @@ export async function changeTier(formData: FormData) {
       where: { id: existing.id },
       data: { pendingTier: "FREE" },
     });
-    redirect(`/billing?student=${studentProfileId}`);
+    redirect(`/parent/billing?student=${studentProfileId}`);
   }
 
   const stripeSub = await stripe.subscriptions.retrieve(existing.stripeSubscriptionId, {
@@ -162,14 +162,14 @@ export async function changeTier(formData: FormData) {
     });
   }
 
-  redirect(`/billing?student=${studentProfileId}`);
+  redirect(`/parent/billing?student=${studentProfileId}`);
 }
 
 export async function updateSessionCount(formData: FormData) {
   const user = await requireAuthenticatedUser();
 
   const studentProfileId = formData.get("studentProfileId") as string;
-  if (!studentProfileId) redirect("/billing");
+  if (!studentProfileId) redirect("/parent/billing");
 
   await requireOwnedStudent(user.id, studentProfileId);
 
@@ -177,13 +177,13 @@ export async function updateSessionCount(formData: FormData) {
   const sessions = rawSessions
     ? Math.min(MAX_SESSIONS, Math.max(MIN_SESSIONS, parseInt(rawSessions as string, 10)))
     : null;
-  if (!sessions) redirect(`/billing?student=${studentProfileId}`);
+  if (!sessions) redirect(`/parent/billing?student=${studentProfileId}`);
 
   const existing = await db.subscription.findUnique({
     where: { studentProfileId },
   });
   if (!existing?.stripeSubscriptionId || !hasSessionsAccess(existing.tier)) {
-    redirect(`/billing?student=${studentProfileId}`);
+    redirect(`/parent/billing?student=${studentProfileId}`);
   }
 
   const stripeSub = await stripe.subscriptions.retrieve(existing.stripeSubscriptionId, {
@@ -193,7 +193,7 @@ export async function updateSessionCount(formData: FormData) {
   const sessionItem = stripeSub.items.data.find(
     (i) => i.price.id === process.env.STRIPE_PRICE_ID_SESSION,
   );
-  if (!sessionItem) redirect(`/billing?student=${studentProfileId}`);
+  if (!sessionItem) redirect(`/parent/billing?student=${studentProfileId}`);
 
   const currentPerMonth = existing.sessionsPerMonth ?? 0;
   const isIncrease = sessions > currentPerMonth;
@@ -219,7 +219,7 @@ export async function updateSessionCount(formData: FormData) {
     });
   }
 
-  redirect(`/billing?student=${studentProfileId}`);
+  redirect(`/parent/billing?student=${studentProfileId}`);
 }
 
 function buildSubscriptionItems(

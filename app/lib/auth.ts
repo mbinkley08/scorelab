@@ -1,6 +1,8 @@
 import "server-only";
 import GoogleProvider from "next-auth/providers/google";
 import type { NextAuthOptions } from "next-auth";
+import { db } from "@/lib/db";
+import type { AppRole } from "@/types/next-auth";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -16,14 +18,40 @@ export const authOptions: NextAuthOptions = {
     signIn: "/login",
   },
   callbacks: {
-    async jwt({ token, account, profile }) {
-      if (account && profile) {
-        token.googleId = account.providerAccountId;
+    async jwt({ token, account }) {
+      if (account) {
+        // Initial sign-in: resolve role from DB. Cached in JWT for all subsequent requests.
+        const googleId = account.providerAccountId;
+        token.googleId = googleId;
+
+        const user = await db.user.findUnique({ where: { googleId } });
+        if (user) {
+          token.role = user.role as AppRole;
+          token.userId = user.id;
+        } else {
+          const student = await db.studentProfile.findUnique({
+            where: { googleId },
+            include: { subscription: true },
+          });
+          if (student) {
+            token.role = "STUDENT";
+            token.studentProfileId = student.id;
+            token.parentUserId = student.parentUserId;
+            token.subscriptionTier = student.subscription?.tier ?? "FREE";
+          } else {
+            token.role = "UNKNOWN";
+          }
+        }
       }
       return token;
     },
     async session({ session, token }) {
-      session.user.googleId = token.googleId as string;
+      session.user.googleId = token.googleId;
+      session.user.role = token.role;
+      session.user.userId = token.userId;
+      session.user.studentProfileId = token.studentProfileId;
+      session.user.parentUserId = token.parentUserId;
+      session.user.subscriptionTier = token.subscriptionTier;
       return session;
     },
   },

@@ -15,12 +15,12 @@ export default function LoginPage() {
         </CardHeader>
         <CardContent>
           <p className="mb-6 text-center text-sm text-zinc-600">
-            Sign in to access your account. Parents sign in here to manage
-            student access.
+            Sign in with your Google account. Parents and students both use this
+            button — the system will route you to the right place.
           </p>
           <Button
             className="w-full"
-            onClick={() => signIn("google", { callbackUrl: "/dashboard" })}
+            onClick={() => signIn("google", { callbackUrl: "/" })}
           >
             Sign in with Google
           </Button>

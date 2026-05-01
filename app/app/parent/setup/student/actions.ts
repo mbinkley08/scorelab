@@ -57,5 +57,5 @@ export async function createStudentProfile(
 
   void student;
 
-  redirect("/dashboard");
+  redirect("/parent/dashboard");
 }

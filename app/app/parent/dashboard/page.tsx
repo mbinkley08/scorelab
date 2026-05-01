@@ -24,7 +24,7 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-semibold text-zinc-900">
             Welcome, {user.name}
           </h1>
-          <Link href="/setup/student">
+          <Link href="/parent/setup/student">
             <Button variant="outline">Add student</Button>
           </Link>
         </div>
@@ -35,7 +35,7 @@ export default async function DashboardPage() {
               <p className="text-sm text-zinc-500">
                 No students yet. Add your first student to get started.
               </p>
-              <Link href="/setup/student">
+              <Link href="/parent/setup/student">
                 <Button>Add your first student</Button>
               </Link>
             </CardContent>
@@ -52,7 +52,7 @@ export default async function DashboardPage() {
                         <CardTitle className="text-base">{student.firstName}</CardTitle>
                         <p className="text-sm text-zinc-500">{TIER_LABELS[tier]}</p>
                       </div>
-                      <Link href={`/billing?student=${student.id}`}>
+                      <Link href={`/parent/billing?student=${student.id}`}>
                         <Button variant="outline" size="sm">
                           Manage Subscription →
                         </Button>

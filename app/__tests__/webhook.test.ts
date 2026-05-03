@@ -230,6 +230,123 @@ describe("handleSubscriptionDeleted — switch to free", () => {
 
 // ─── handleSubscriptionUpdated ────────────────────────────────────────────────
 
+// ─── handleCheckoutCompleted — one-time session pack ─────────────────────────
+
+describe("handleCheckoutCompleted — one-time session pack", () => {
+  function makePaymentSession(overrides: Record<string, unknown> = {}) {
+    return {
+      mode: "payment",
+      metadata: { studentProfileId: "student_1", quantity: "3" },
+      customer: "cus_1",
+      ...overrides,
+    };
+  }
+
+  it("increments sessionsRemaining by purchased quantity", async () => {
+    findUnique.mockResolvedValue(makeExistingSub({ sessionsRemaining: 2 }));
+    update.mockResolvedValue({});
+
+    const { stripe } = await import("@/lib/stripe");
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      type: "checkout.session.completed",
+      data: { object: makePaymentSession() },
+    } as never);
+
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const req = new Request("http://localhost/api/stripe/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "stripe-signature": "sig_test" },
+    });
+
+    await POST(req as never);
+    expect(update).toHaveBeenCalledOnce();
+    expect(update.mock.calls[0][0].data.sessionsRemaining).toBe(5); // 2 + 3
+  });
+
+  it("sets sessionsRemaining to quantity when existing value is null", async () => {
+    findUnique.mockResolvedValue(makeExistingSub({ sessionsRemaining: null }));
+    update.mockResolvedValue({});
+
+    const { stripe } = await import("@/lib/stripe");
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      type: "checkout.session.completed",
+      data: { object: makePaymentSession({ metadata: { studentProfileId: "student_1", quantity: "2" } }) },
+    } as never);
+
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const req = new Request("http://localhost/api/stripe/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "stripe-signature": "sig_test" },
+    });
+
+    await POST(req as never);
+    expect(update).toHaveBeenCalledOnce();
+    expect(update.mock.calls[0][0].data.sessionsRemaining).toBe(2); // 0 + 2
+  });
+
+  it("no-ops when studentProfileId is missing from metadata", async () => {
+    const { stripe } = await import("@/lib/stripe");
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      type: "checkout.session.completed",
+      data: { object: makePaymentSession({ metadata: { quantity: "3" } }) },
+    } as never);
+
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const req = new Request("http://localhost/api/stripe/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "stripe-signature": "sig_test" },
+    });
+
+    await POST(req as never);
+    expect(findUnique).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("no-ops when quantity is missing from metadata", async () => {
+    const { stripe } = await import("@/lib/stripe");
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      type: "checkout.session.completed",
+      data: { object: makePaymentSession({ metadata: { studentProfileId: "student_1" } }) },
+    } as never);
+
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const req = new Request("http://localhost/api/stripe/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "stripe-signature": "sig_test" },
+    });
+
+    await POST(req as never);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("no-ops when no subscription record exists for student", async () => {
+    findUnique.mockResolvedValue(null);
+
+    const { stripe } = await import("@/lib/stripe");
+    vi.mocked(stripe.webhooks.constructEvent).mockReturnValue({
+      type: "checkout.session.completed",
+      data: { object: makePaymentSession() },
+    } as never);
+
+    const { POST } = await import("@/app/api/stripe/webhook/route");
+    const req = new Request("http://localhost/api/stripe/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "stripe-signature": "sig_test" },
+    });
+
+    await POST(req as never);
+    expect(findUnique).toHaveBeenCalledOnce();
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
+// ─── handleSubscriptionUpdated — upgrade ─────────────────────────────────────
+
 describe("handleSubscriptionUpdated — upgrade", () => {
   it("activates the new tier immediately on upgrade", async () => {
     process.env.STRIPE_PRICE_ID_AI = "price_ai";

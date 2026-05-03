@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireAuthenticatedUser, getStudentsWithSubscriptions } from "@/lib/dal";
-import { createCheckoutSession, changeTier, updateSessionCount } from "./actions";
+import { createCheckoutSession, changeTier, updateSessionCount, createOneTimeSessionCheckout } from "./actions";
 import {
   TIER_LABELS,
   DEFAULT_SESSIONS,
   SESSION_PRICE_DOLLARS,
   PREMIUM_AI_ADDON_DOLLARS,
+  SESSION_PACK_PRICE_DOLLARS,
+  MIN_SESSION_PACK,
+  MAX_SESSION_PACK,
   hasSessionsAccess,
   TIER_RANK,
 } from "@/lib/subscription";
@@ -83,6 +86,10 @@ export default async function BillingPage({
                 renewalDate={renewalDate}
               />
             )}
+
+          {isExistingPaidSub && !hasSessionsAccess(currentTier) && (
+            <BuySessionPackSection studentProfileId={student.id} />
+          )}
 
           <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             <TierCard
@@ -297,6 +304,9 @@ function SessionManagement({
       <p className="mt-2 text-xs text-zinc-400">
         Upgrading to a higher priced subscription takes effect immediately. Downgrading to a lower priced subscription takes effect at your next renewal. A maximum of 2 unused 1:1 sessions can carry over to the next billing cycle.
       </p>
+      <div className="mt-6 border-t border-zinc-100 pt-6">
+        <SessionPackForm studentProfileId={studentProfileId} />
+      </div>
     </div>
   );
 }
@@ -434,6 +444,47 @@ function SessionCheckoutForm({
         {label}
       </Button>
     </form>
+  );
+}
+
+function SessionPackForm({ studentProfileId }: { studentProfileId: string }) {
+  return (
+    <form action={createOneTimeSessionCheckout} className="flex flex-col gap-3">
+      <input type="hidden" name="studentProfileId" value={studentProfileId} />
+      <h3 className="text-sm font-semibold text-zinc-900">Buy additional sessions</h3>
+      <div className="flex flex-col gap-1">
+        <label htmlFor="session-pack-qty" className="text-xs font-medium text-zinc-600">
+          Number of sessions (1–{MAX_SESSION_PACK}) — ${SESSION_PACK_PRICE_DOLLARS}/session
+        </label>
+        <input
+          id="session-pack-qty"
+          name="quantity"
+          type="number"
+          min={MIN_SESSION_PACK}
+          max={MAX_SESSION_PACK}
+          defaultValue={MIN_SESSION_PACK}
+          className="w-24 rounded-md border border-zinc-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-zinc-900"
+        />
+        <p className="text-xs text-zinc-400">
+          One-time purchase. Sessions are added to your current balance and never expire.
+        </p>
+      </div>
+      <Button type="submit" variant="outline" className="self-start text-sm">
+        Buy sessions
+      </Button>
+    </form>
+  );
+}
+
+function BuySessionPackSection({ studentProfileId }: { studentProfileId: string }) {
+  return (
+    <div className="mb-8 rounded-lg border border-zinc-200 bg-white p-6">
+      <h2 className="mb-4 text-base font-semibold text-zinc-900">Live sessions</h2>
+      <p className="mb-4 text-sm text-zinc-600">
+        Your current plan does not include recurring live sessions. You can purchase individual sessions below.
+      </p>
+      <SessionPackForm studentProfileId={studentProfileId} />
+    </div>
   );
 }
 

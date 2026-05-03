@@ -1,6 +1,6 @@
 ---
-issue: #14, #15, #18
-topic: Stripe subscription lifecycle — upgrade, downgrade, session count changes, renewal, free tier downgrade
+issue: #14, #15, #16, #18
+topic: Stripe subscription lifecycle — upgrade, downgrade, session count changes, renewal, free tier downgrade, one-time session pack payments
 ---
 
 ## ELI5
@@ -146,6 +146,56 @@ const existing = await db.subscription.findFirst({
 
 If found, the existing customer ID is passed to `stripe.checkout.sessions.create({ customer: stripeCustomerId })`. If not, `customer_email` is passed and Stripe creates a new customer on checkout completion. The webhook stores the resulting customer ID on the new subscription row.
 
+### One-time payment checkout (session pack purchase)
+
+Stripe Checkout supports two modes: `subscription` and `payment`. A one-time session pack purchase uses `mode: "payment"` — no recurring billing, just a single charge.
+
+```text
+await stripe.checkout.sessions.create({
+  mode: "payment",
+  line_items: [{ price: STRIPE_PRICE_ID_SESSION_ONETIME, quantity }],
+  metadata: { studentProfileId, quantity: String(quantity) },
+  ...
+});
+```
+
+**Why store quantity in metadata instead of reading it from line_items in the webhook?**
+
+The `checkout.session.completed` webhook payload does not include `line_items` by default. Retrieving them requires an extra API call (`stripe.checkout.sessions.retrieve(session.id, { expand: ['line_items'] })`). Storing `quantity` directly in metadata avoids that call and keeps the webhook handler self-contained. See ADR-C006.
+
+**Routing by mode in the webhook handler:**
+
+Both subscription checkouts and session pack checkouts fire `checkout.session.completed`. The handler must distinguish between them:
+
+```text
+async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+  if (session.mode === "payment") {
+    await handleOneTimeSessionPackCompleted(session);
+    return;
+  }
+  if (session.mode !== "subscription") return;
+  // ... subscription logic
+}
+```
+
+**sessionsRemaining increment:**
+
+Session pack sessions are added to the same `sessionsRemaining` bank as subscription sessions. No separate tracking of origin or vintage. The webhook update:
+
+```text
+sessionsRemaining: (existing.sessionsRemaining ?? 0) + quantity
+```
+
+The `?? 0` handles the case where the field is null (non-session-tier subscriber who has never had sessions).
+
+**Rollover behavior is unchanged:**
+
+At billing renewal, the flat rollover cap of `min(current, 2)` still applies to the whole bank — purchased pack sessions are not exempt and are not tracked separately. The product decision is that sessions are just sessions.
+
+**One-time price vs. recurring price:**
+
+The session pack uses a separate Stripe price object with `type: "one_time"` (no `recurring` object). This is a distinct product from the per-session subscription price used by COACH/PREMIUM. Both are priced per session but at different rates ($30/session recurring vs. $35/session one-time).
+
 ## Common Gotchas
 
 - Stripe does not fire `customer.subscription.updated` immediately when `proration_behavior: "none"` — the subscription is updated in Stripe, but the next webhook fires at the next renewal. The DB must be updated in the action, not only in the webhook handler.
@@ -156,7 +206,7 @@ If found, the existing customer ID is passed to `stripe.checkout.sessions.create
 
 ## ScoreLab Usage
 
-- `app/app/api/stripe/webhook/route.ts` — `handleSubscriptionUpdated`, `handleSubscriptionDeleted`, `computeRenewalSessions`, `computeUpgradeSessions`
-- `app/app/(dashboard)/billing/actions.ts` — `changeTier`, `updateSessionCount`, `buildSubscriptionItems`, `findParentStripeCustomer`
-- `app/lib/subscription.ts` — `rolloverSessions`, `TIER_RANK`
-- `app/__tests__/webhook.test.ts` — full test coverage of all lifecycle scenarios including FREE downgrade
+- `app/app/api/stripe/webhook/route.ts` — `handleSubscriptionUpdated`, `handleSubscriptionDeleted`, `computeRenewalSessions`, `computeUpgradeSessions`, `handleOneTimeSessionPackCompleted`
+- `app/app/parent/billing/actions.ts` — `changeTier`, `updateSessionCount`, `buildSubscriptionItems`, `findParentStripeCustomer`, `createOneTimeSessionCheckout`
+- `app/lib/subscription.ts` — `rolloverSessions`, `TIER_RANK`, `SESSION_PACK_PRICE_DOLLARS`, `MIN_SESSION_PACK`, `MAX_SESSION_PACK`
+- `app/__tests__/webhook.test.ts` — full test coverage of all lifecycle scenarios including FREE downgrade and one-time session pack

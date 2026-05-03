@@ -52,9 +52,12 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ received: true });
 }
 
-// Only fires for first-time subscribers. changeTier() handles tier changes for
-// existing subscribers without going through Stripe Checkout.
+// Routes to subscription or one-time session pack handler based on checkout mode.
 async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
+  if (session.mode === "payment") {
+    await handleOneTimeSessionPackCompleted(session);
+    return;
+  }
   if (session.mode !== "subscription") return;
 
   const studentProfileId = session.metadata?.studentProfileId;
@@ -105,6 +108,26 @@ async function handleCheckoutCompleted(session: Stripe.Checkout.Session) {
       sessionsPerMonth,
       sessionsRemaining: sessionsPerMonth,
     },
+  });
+}
+
+async function handleOneTimeSessionPackCompleted(session: Stripe.Checkout.Session) {
+  const studentProfileId = session.metadata?.studentProfileId;
+  const rawQty = session.metadata?.quantity;
+  if (!studentProfileId || !rawQty) return;
+
+  const quantity = parseInt(rawQty, 10);
+  if (isNaN(quantity) || quantity < 1) return;
+
+  const existing = await db.subscription.findUnique({ where: { studentProfileId } });
+  if (!existing) {
+    console.warn(`One-time session pack: no subscription record for student ${studentProfileId}`);
+    return;
+  }
+
+  await db.subscription.update({
+    where: { id: existing.id },
+    data: { sessionsRemaining: (existing.sessionsRemaining ?? 0) + quantity },
   });
 }
 

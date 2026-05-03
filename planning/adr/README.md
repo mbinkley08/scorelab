@@ -30,6 +30,7 @@ Two levels:
 | [ADR-C003](coding/ADR-C003-parent-level-stripe-customer.md) | Parent-level Stripe customer shared across student subscriptions | Accepted | 2026-04-22 |
 | [ADR-C004](coding/ADR-C004-free-tier-downgrade-cancel-at-period-end.md) | FREE tier downgrade via cancel_at_period_end | Accepted | 2026-04-22 |
 | [ADR-C005](coding/ADR-C005-lazy-gmail-to-googleid-backfill.md) | Lazy gmail → googleId backfill on first student sign-in | Accepted | 2026-05-02 |
+| [ADR-C006](coding/ADR-C006-session-pack-quantity-in-metadata.md) | Store session pack quantity in Stripe Checkout metadata | Accepted | 2026-05-02 |
 
 ---
 

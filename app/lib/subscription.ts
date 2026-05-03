@@ -23,6 +23,9 @@ export const MIN_SESSIONS = 1;
 export const MAX_SESSIONS = 16;
 export const SESSION_PRICE_DOLLARS = 30;
 export const PREMIUM_AI_ADDON_DOLLARS = 25;
+export const SESSION_PACK_PRICE_DOLLARS = 35;
+export const MIN_SESSION_PACK = 1;
+export const MAX_SESSION_PACK = 5;
 
 export function hasSessionsAccess(tier: SubscriptionTier): boolean {
   return SESSION_TIERS.includes(tier);

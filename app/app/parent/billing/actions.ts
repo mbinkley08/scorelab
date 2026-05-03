@@ -10,6 +10,8 @@ import {
   DEFAULT_SESSIONS,
   TIER_RANK,
   hasSessionsAccess,
+  MIN_SESSION_PACK,
+  MAX_SESSION_PACK,
 } from "@/lib/subscription";
 import type { SubscriptionTier } from "@/lib/generated/prisma/enums";
 
@@ -250,6 +252,43 @@ function buildSubscriptionItems(
   }
 
   return items;
+}
+
+export async function createOneTimeSessionCheckout(formData: FormData) {
+  const user = await requireAuthenticatedUser();
+
+  const studentProfileId = formData.get("studentProfileId") as string;
+  if (!studentProfileId) redirect("/parent/billing");
+
+  const student = await requireOwnedStudent(user.id, studentProfileId);
+
+  if (!student.subscription || student.subscription.status !== "ACTIVE") {
+    redirect(`/parent/billing?student=${studentProfileId}`);
+  }
+
+  const rawQty = formData.get("quantity");
+  const quantity = rawQty
+    ? Math.min(MAX_SESSION_PACK, Math.max(MIN_SESSION_PACK, parseInt(rawQty as string, 10)))
+    : MIN_SESSION_PACK;
+
+  const stripeCustomerId = await findParentStripeCustomer(user.id);
+
+  const sessionParams: Parameters<typeof stripe.checkout.sessions.create>[0] = {
+    mode: "payment",
+    line_items: [{ price: process.env.STRIPE_PRICE_ID_SESSION_ONETIME!, quantity }],
+    success_url: `${process.env.NEXTAUTH_URL}/parent/billing/success?type=session_pack`,
+    cancel_url: `${process.env.NEXTAUTH_URL}/parent/billing?student=${studentProfileId}`,
+    metadata: { studentProfileId, quantity: String(quantity) },
+  };
+
+  if (stripeCustomerId) {
+    sessionParams.customer = stripeCustomerId;
+  } else {
+    sessionParams.customer_email = user.email;
+  }
+
+  const session = await stripe.checkout.sessions.create(sessionParams);
+  redirect(session.url!);
 }
 
 function computeUpgradeSessions(

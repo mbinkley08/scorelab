@@ -6,6 +6,9 @@ import {
   hasAiAccess,
   hasSessionsAccess,
   hasVideoAccess,
+  SESSION_PACK_PRICE_DOLLARS,
+  MIN_SESSION_PACK,
+  MAX_SESSION_PACK,
 } from "@/lib/subscription";
 
 describe("stripeStatusToSubscriptionStatus", () => {
@@ -86,6 +89,20 @@ describe("rolloverSessions", () => {
 
   it("caps rollover at 2 with 16 sessions per month", () => {
     expect(rolloverSessions(20, 16)).toBe(18);
+  });
+});
+
+describe("session pack constants", () => {
+  it("session pack price is $35/session — $5 premium over subscription rate", () => {
+    expect(SESSION_PACK_PRICE_DOLLARS).toBe(35);
+  });
+
+  it("minimum pack size is 1", () => {
+    expect(MIN_SESSION_PACK).toBe(1);
+  });
+
+  it("maximum pack size is 5", () => {
+    expect(MAX_SESSION_PACK).toBe(5);
   });
 });
 

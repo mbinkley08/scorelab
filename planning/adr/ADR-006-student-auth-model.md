@@ -37,3 +37,5 @@ One auth mechanism for all users means one auth implementation, one session shap
 Families where a student does not have a Google account cannot use the platform until one is created. This is a real barrier for some families and is communicated clearly during onboarding so they know before they invest time signing up.
 
 Students who change their Google account (rare but possible) require the parent to re-link the new account from the account settings page.
+
+**Implementation note — lazy googleId resolution:** During student setup, the parent enters the student's Gmail address, which is stored on `StudentProfile.gmail`. The student's actual Google account ID (`googleId`) is not known until their first sign-in. On first sign-in, the auth callback looks up the profile by `googleId` first; if not found, it falls back to matching by `gmail` and writes the `googleId` back to the row. All subsequent sign-ins use `googleId` directly. See ADR-C005 for the full decision record on this approach.

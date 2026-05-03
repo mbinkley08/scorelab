@@ -1,45 +1,74 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/dal";
+import { requireParentUser } from "@/lib/dal";
 import { db } from "@/lib/db";
-import { validateStudentForm } from "@/lib/student";
+import { stripe } from "@/lib/stripe";
+import { validateStudentForm, validateGmail } from "@/lib/student";
+import {
+  MIN_SESSIONS,
+  MAX_SESSIONS,
+  DEFAULT_SESSIONS,
+  hasSessionsAccess,
+} from "@/lib/subscription";
 import type { StudentFormError } from "@/lib/student";
+import type { SubscriptionTier } from "@/lib/generated/prisma/enums";
 
 export type StudentSetupState =
   | { status: "idle" }
-  | { status: "error"; errors: StudentFormError };
+  | { status: "error"; errors: StudentFormError }
+  | { status: "success"; firstName: string };
+
+const VALID_TIERS: SubscriptionTier[] = ["FREE", "CORE", "AI", "COACH", "PREMIUM"];
 
 export async function createStudentProfile(
   _prev: StudentSetupState,
   formData: FormData,
 ): Promise<StudentSetupState> {
-  const session = await getSession();
-  if (!session?.user?.googleId) {
-    return { status: "error", errors: { firstName: "Session expired. Please sign in again." } };
-  }
+  const user = await requireParentUser();
 
-  const user = await db.user.findUnique({
-    where: { googleId: session.user.googleId },
-  });
-  if (!user) {
-    return { status: "error", errors: { firstName: "Account not found." } };
-  }
-
-  const result = validateStudentForm(
-    formData.get("firstName") as string ?? "",
-    formData.get("dob") as string ?? "",
-    formData.get("gradeLevel") as string ?? "",
+  const baseResult = validateStudentForm(
+    (formData.get("firstName") as string) ?? "",
+    (formData.get("dob") as string) ?? "",
+    (formData.get("gradeLevel") as string) ?? "",
     formData.getAll("tests") as string[],
   );
 
-  if ("errors" in result) {
-    return { status: "error", errors: result.errors };
+  const rawGmail = (formData.get("gmail") as string) ?? "";
+  const gmail = validateGmail(rawGmail);
+
+  const rawTier = (formData.get("tier") as string) ?? "";
+  const tier = VALID_TIERS.includes(rawTier as SubscriptionTier)
+    ? (rawTier as SubscriptionTier)
+    : null;
+
+  const errors: StudentFormError = "errors" in baseResult ? { ...baseResult.errors } : {};
+  if (!gmail) {
+    errors.gmail = rawGmail
+      ? "Please enter a valid email address."
+      : "Gmail address is required.";
+  }
+  if (!tier) {
+    errors.tier = "Please select a plan.";
   }
 
-  const { firstName, dob, gradeLevel, tests } = result.data;
+  if (Object.keys(errors).length > 0) {
+    return { status: "error", errors };
+  }
 
-  const tests_records = await db.test.findMany({
+  if (!("data" in baseResult)) throw new Error("unreachable");
+  const { firstName, dob, gradeLevel, tests } = baseResult.data;
+
+  const sessions = hasSessionsAccess(tier!)
+    ? (() => {
+        const raw = formData.get("sessions");
+        return raw
+          ? Math.min(MAX_SESSIONS, Math.max(MIN_SESSIONS, parseInt(raw as string, 10)))
+          : DEFAULT_SESSIONS;
+      })()
+    : null;
+
+  const testRecords = await db.test.findMany({
     where: { name: { in: tests } },
   });
 
@@ -49,13 +78,62 @@ export async function createStudentProfile(
       firstName,
       dateOfBirth: dob,
       gradeLevel,
+      gmail: gmail!,
       testEnrollments: {
-        create: tests_records.map((t) => ({ testId: t.id })),
+        create: testRecords.map((t) => ({ testId: t.id })),
       },
     },
   });
 
-  void student;
+  if (tier === "FREE") {
+    await db.subscription.create({
+      data: {
+        studentProfileId: student.id,
+        tier: "FREE",
+        status: "ACTIVE",
+      },
+    });
+    return { status: "success", firstName };
+  }
 
-  redirect("/parent/dashboard");
+  const lineItems: { price: string; quantity?: number }[] = [];
+  switch (tier) {
+    case "CORE":
+      lineItems.push({ price: process.env.STRIPE_PRICE_ID_CORE!, quantity: 1 });
+      break;
+    case "AI":
+      lineItems.push({ price: process.env.STRIPE_PRICE_ID_AI!, quantity: 1 });
+      break;
+    case "COACH":
+      lineItems.push({ price: process.env.STRIPE_PRICE_ID_SESSION!, quantity: sessions! });
+      break;
+    case "PREMIUM":
+      lineItems.push({ price: process.env.STRIPE_PRICE_ID_PREMIUM_AI!, quantity: 1 });
+      lineItems.push({ price: process.env.STRIPE_PRICE_ID_SESSION!, quantity: sessions! });
+      break;
+  }
+
+  const existingCustomer = await db.subscription.findFirst({
+    where: { studentProfile: { parentUserId: user.id } },
+    select: { stripeCustomerId: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const stripeCustomerId = existingCustomer?.stripeCustomerId ?? null;
+
+  const sessionParams: Parameters<typeof stripe.checkout.sessions.create>[0] = {
+    mode: "subscription",
+    line_items: lineItems,
+    success_url: `${process.env.NEXTAUTH_URL}/parent/billing/success?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${process.env.NEXTAUTH_URL}/parent/setup/student`,
+    metadata: { studentProfileId: student.id },
+  };
+
+  if (stripeCustomerId) {
+    sessionParams.customer = stripeCustomerId;
+  } else {
+    sessionParams.customer_email = user.email;
+  }
+
+  const stripeSession = await stripe.checkout.sessions.create(sessionParams);
+  redirect(stripeSession.url!);
 }

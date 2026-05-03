@@ -7,7 +7,16 @@ export type StudentFormError = {
   dob?: string;
   gradeLevel?: string;
   tests?: string;
+  gmail?: string;
+  tier?: string;
 };
+
+// Returns the normalized (trimmed, lowercased) email or null if the format is invalid.
+export function validateGmail(raw: string): string | null {
+  const email = raw.trim().toLowerCase();
+  if (!email) return null;
+  return /^[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}$/.test(email) ? email : null;
+}
 
 export type ValidatedStudentForm = {
   firstName: string;

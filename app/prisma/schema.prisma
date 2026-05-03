@@ -109,6 +109,7 @@ model StudentProfile {
   parentUserId String
   firstName    String
   googleId     String?  @unique
+  gmail        String?  @unique
   dateOfBirth  DateTime
   gradeLevel   Int?
   createdAt    DateTime @default(now())

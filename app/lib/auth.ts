@@ -18,7 +18,7 @@ export const authOptions: NextAuthOptions = {
     signIn: "/login",
   },
   callbacks: {
-    async jwt({ token, account }) {
+    async jwt({ token, account, profile }) {
       if (account) {
         // Initial sign-in: resolve role from DB. Cached in JWT for all subsequent requests.
         const googleId = account.providerAccountId;
@@ -29,10 +29,25 @@ export const authOptions: NextAuthOptions = {
           token.role = user.role as AppRole;
           token.userId = user.id;
         } else {
-          const student = await db.studentProfile.findUnique({
+          // Check by googleId first, then fall back to gmail match (lazy backfill on first sign-in).
+          let student = await db.studentProfile.findUnique({
             where: { googleId },
             include: { subscription: true },
           });
+
+          if (!student && profile?.email) {
+            const byGmail = await db.studentProfile.findUnique({
+              where: { gmail: profile.email },
+            });
+            if (byGmail) {
+              student = await db.studentProfile.update({
+                where: { id: byGmail.id },
+                data: { googleId },
+                include: { subscription: true },
+              });
+            }
+          }
+
           if (student) {
             token.role = "STUDENT";
             token.studentProfileId = student.id;

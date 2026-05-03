@@ -1,5 +1,39 @@
 import { describe, it, expect } from "vitest";
-import { parseFirstName, validateStudentForm } from "@/lib/student";
+import { parseFirstName, validateStudentForm, validateGmail } from "@/lib/student";
+
+describe("validateGmail", () => {
+  it("returns normalized email for a valid address", () => {
+    expect(validateGmail("Student@gmail.com")).toBe("student@gmail.com");
+  });
+
+  it("trims whitespace before validating", () => {
+    expect(validateGmail("  user@gmail.com  ")).toBe("user@gmail.com");
+  });
+
+  it("accepts non-gmail Google accounts", () => {
+    expect(validateGmail("user@school.edu")).toBe("user@school.edu");
+  });
+
+  it("returns null for empty string", () => {
+    expect(validateGmail("")).toBeNull();
+  });
+
+  it("returns null for whitespace-only string", () => {
+    expect(validateGmail("   ")).toBeNull();
+  });
+
+  it("returns null for address missing @", () => {
+    expect(validateGmail("notanemail")).toBeNull();
+  });
+
+  it("returns null for address missing domain", () => {
+    expect(validateGmail("user@")).toBeNull();
+  });
+
+  it("returns null for address missing TLD", () => {
+    expect(validateGmail("user@domain")).toBeNull();
+  });
+});
 
 describe("parseFirstName", () => {
   it("returns the first word when full name is entered", () => {

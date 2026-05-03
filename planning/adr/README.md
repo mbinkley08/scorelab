@@ -29,6 +29,7 @@ Two levels:
 | [ADR-C002](coding/ADR-C002-build-subscription-items-delete-all-add-new.md) | buildSubscriptionItems: delete all existing items, add new ones | Accepted | 2026-04-21 |
 | [ADR-C003](coding/ADR-C003-parent-level-stripe-customer.md) | Parent-level Stripe customer shared across student subscriptions | Accepted | 2026-04-22 |
 | [ADR-C004](coding/ADR-C004-free-tier-downgrade-cancel-at-period-end.md) | FREE tier downgrade via cancel_at_period_end | Accepted | 2026-04-22 |
+| [ADR-C005](coding/ADR-C005-lazy-gmail-to-googleid-backfill.md) | Lazy gmail → googleId backfill on first student sign-in | Accepted | 2026-05-02 |
 
 ---
 

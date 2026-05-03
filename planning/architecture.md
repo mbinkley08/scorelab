@@ -121,23 +121,21 @@ The intelligence layer. Owns everything involving the LLM and TTS. Not publicly 
 
 ```
 app/
-├── (marketing)/                # Public, unauthenticated
-│   ├── page.tsx                # Landing page
-│   └── pricing/page.tsx
-├── (auth)/                     # Auth flows
-│   ├── sign-in/page.tsx
-│   └── sign-up/
-│       ├── page.tsx            # Step 1: Google OAuth
-│       ├── dob/page.tsx        # Step 2: DOB gate (COPPA)
-│       └── students/page.tsx   # Step 3: Add students, select auth method per student, select tier per student
-├── (parent)/                   # Authenticated — PARENT role
+├── page.tsx                    # Role-based redirect: PARENT → /parent/dashboard, STUDENT → /student/dashboard
+│                               # (Marketing landing page not yet built — Phase 0 pending deliverable)
+├── (auth)/                     # Auth flows (parenthetical — no URL prefix)
+│   ├── login/page.tsx          # Google OAuth sign-in — single button; backend determines role from googleId lookup
+│   ├── onboarding/page.tsx     # New parent sign-up: DOB gate (COPPA), student profile creation
+│   └── no-account/page.tsx     # Shown to unrecognized Google accounts (student whose gmail is not yet linked)
+├── parent/                     # Authenticated — PARENT role (URL prefix: /parent/)
 │   ├── dashboard/page.tsx      # Overview of all students, quick links
 │   ├── students/[studentId]/
 │   │   ├── progress/page.tsx   # Score graphs for this student
 │   │   └── messages/page.tsx   # Read-only message history for this student
 │   ├── billing/page.tsx        # Per-student subscriptions, upgrade/downgrade, session packs
+│   ├── setup/student/page.tsx  # Add a student (sign-up flow and ongoing account management)
 │   └── account/page.tsx        # Parent account settings, add/remove students
-├── (student)/                  # Authenticated — STUDENT role
+├── student/                    # Authenticated — STUDENT role (URL prefix: /student/)
 │   ├── dashboard/page.tsx
 │   ├── tests/
 │   │   ├── page.tsx            # Test enrollment overview
@@ -176,13 +174,14 @@ app/
     └── cron/session-balance-alert/route.ts
 ```
 
-**Middleware (`middleware.ts`):**
-- Unauthenticated users accessing `(parent)/`, `(student)/`, `(tutor)/`, or `(admin)/` routes are redirected to `/sign-in`
-- STUDENT role users accessing `(parent)/` routes get a 403 (and vice versa — parents cannot access student routes)
-- Authenticated users without the tutor role accessing `(tutor)/` routes get a 403
-- Authenticated users without the admin role accessing `(admin)/` routes get a 403
-- Subscription check for gated routes: students on Free tier accessing Core/AI/Premium content get an upgrade prompt (directed at their parent)
-- All checks happen server-side in middleware — not just hidden in the UI
+**Middleware (`proxy.ts` — exported as Next.js middleware):**
+- Unauthenticated users on any non-public path are redirected to `/login`
+- Public paths: `/login`, `/onboarding`, `/no-account`, `/api/auth`, `/api/stripe/webhook`
+- Authenticated users hitting `/login` are auto-redirected to their dashboard (`/parent/dashboard` or `/student/dashboard`)
+- `/parent/**` — STUDENT role sessions are redirected to `/student/dashboard`; all other authenticated roles pass through
+- `/student/**` — PARENT/TUTOR/ADMIN sessions are redirected to `/parent/dashboard`; UNKNOWN role is redirected to `/no-account`
+- All enforcement is via redirect, not 403 — users see the correct dashboard rather than an error page
+- Subscription gating for content routes (Core/AI/Premium) is enforced at the API layer, not in middleware
 
 ---
 
@@ -212,10 +211,13 @@ This is a deliberate decision: if a student is not old enough or internet-savvy 
 
 ```
 1. Student clicks "Sign in with Google" on the same sign-in page
-2. NextAuth.js retrieves Google user profile
+2. NextAuth.js retrieves Google user profile (email + googleId)
 3. NextAuth.js checks if a StudentProfile exists with this googleId
-4. If found: JWT session created with role: STUDENT, studentProfileId, parentUserId
-5. If not found: redirect to a "No account found" page that tells the student
+4. If not found by googleId: check if a StudentProfile exists with this email (gmail field)
+   — this is the lazy backfill path for a student signing in for the first time
+   — if found by gmail: write googleId to StudentProfile; treat as found
+5. If found: JWT session created with role: STUDENT, studentProfileId, parentUserId
+6. If not found: redirect to a "No account found" page that tells the student
    to ask their parent to link their Google account
 ```
 
@@ -248,9 +250,10 @@ users
 └── linked to: studentProfiles (if PARENT)
 
 studentProfiles
-├── id, parentUserId, googleId, name, dateOfBirth, gradeLevel
-│     googleId — the student's Google account ID; used to match them on sign-in
-│     set by the parent during student profile creation
+├── id, parentUserId, firstName, googleId, gmail, dateOfBirth, gradeLevel
+│     gmail — the student's Gmail address; entered by the parent during setup
+│     googleId — the student's Google account ID; resolved lazily on first sign-in
+│              by matching the authenticated email against gmail (see ADR-C005)
 ├── createdAt, updatedAt
 └── linked to: testEnrollments, testAttempts, messages, aiSessions, subscription
 

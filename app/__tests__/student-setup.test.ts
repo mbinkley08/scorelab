@@ -30,7 +30,7 @@ const testFindMany = mockDb.db.test.findMany as ReturnType<typeof vi.fn>;
 const subscriptionCreate = mockDb.db.subscription.create as ReturnType<typeof vi.fn>;
 const subscriptionFindFirst = mockDb.db.subscription.findFirst as ReturnType<typeof vi.fn>;
 const checkoutCreate = mockStripe.stripe.checkout.sessions.create as ReturnType<typeof vi.fn>;
-const redirect = mockNav.redirect as ReturnType<typeof vi.fn>;
+const redirect = mockNav.redirect as unknown as ReturnType<typeof vi.fn>;
 const requireParentUser = mockDal.requireParentUser as ReturnType<typeof vi.fn>;
 
 const mockParent = { id: "parent_1", email: "parent@example.com" };

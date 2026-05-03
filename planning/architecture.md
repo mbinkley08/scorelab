@@ -75,7 +75,7 @@ ScoreLab is a two-service system backed by a relational database, a cache layer,
 The entire user-facing product and the core backend. Owns all application logic except AI operations.
 
 **Responsibilities:**
-- All pages: marketing, auth, student, parent, tutor, admin
+- All pages: public marketing landing page (`/`), auth, student, parent, tutor, admin. The root route serves both as the public-facing marketing page (unauthenticated visitors) and as the auth router (authenticated users are redirected to their dashboard based on role, with a DB fallback for stale JWTs)
 - All API routes: auth callbacks, Stripe webhooks, test delivery, messaging, scheduling, analytics, AI proxy
 - Database access via Prisma (no raw SQL in application code)
 - Session management via NextAuth.js (JWT in httpOnly cookie)

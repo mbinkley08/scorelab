@@ -135,6 +135,7 @@ After first sign-in the `googleId` is stored on `StudentProfile`, so all subsequ
 - Testing NextAuth callbacks requires importing `authOptions` and calling `jwt()` / `session()` directly. The test cast `as unknown as JWT` is needed because the simplified test payload doesn't share enough structure with NextAuth's internal callback types.
 - `getSession()` uses React's `cache()` — multiple calls in the same request resolve to the same promise. Don't call it in a loop expecting fresh results.
 - The `profile` parameter (Google's raw user profile) is only available during initial sign-in, same as `account`. It's used in the lazy backfill to get the student's email.
+- **The stale JWT problem propagates to any page that reads `session.user.role` directly.** `requireParentUser` handles the stale JWT case with a DB fallback, but any page that bypasses the DAL guards and reads `role` directly from the session (like the root `page.tsx`) must implement the same fallback. If it doesn't, a user whose JWT was issued before their account was created will get stuck on an error page even though their account now exists. Rule: never treat `role === "UNKNOWN"` as a terminal state if the user has a `googleId` — always do a DB lookup first.
 
 ## Project Bourne Usage
 

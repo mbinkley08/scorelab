@@ -1,0 +1,15 @@
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+.terraform/
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+*.tfplan
+*.tfvars
+!*.tfvars.example
+!environments/production.tfvars
+.DS_Store

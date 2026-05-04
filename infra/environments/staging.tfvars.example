@@ -1,0 +1,11 @@
+environment            = "staging"
+aws_region             = "us-east-2"
+domain_name            = "scorelab.com"
+vpc_cidr               = "10.0.0.0/16"
+rds_instance_class     = "db.t3.small"
+rds_multi_az           = false
+db_publicly_accessible = true
+elasticache_node_type  = "cache.t3.micro"
+ecs_cpu                = 512
+ecs_memory             = 1024
+ecs_desired_count      = 1

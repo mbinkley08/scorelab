@@ -20,6 +20,7 @@ Two levels:
 | [ADR-004](ADR-004-stripe-pricing-model.md) | Stripe Subscription Pricing Model: COACH tier, quantity-based sessions, rollover cap | Accepted | 2026-04-21 |
 | [ADR-005](ADR-005-cron-job-mechanism.md) | Cron Job Mechanism: Vercel Cron Jobs | Accepted | 2026-04-21 |
 | [ADR-006](ADR-006-student-auth-model.md) | Student Authentication Model: Google OAuth only, parent-initiated account linking | Accepted | 2026-04-21 |
+| [ADR-007](ADR-007-rds-public-access.md) | Public RDS in Phase 0 — Vercel connectivity tradeoff, replace with PgBouncer before launch | Accepted | 2026-05-03 |
 
 ### Coding ADRs
 

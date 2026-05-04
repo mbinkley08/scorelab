@@ -481,31 +481,40 @@ One GitHub Actions workflow per service. Per best-practices.md.
 ```
 Internet
     │
-    ▼
-Route 53 (DNS — scorelab.com)
+    ├── scorelab.com / www.scorelab.com
+    │       │
+    │       ▼ (Route 53 A record → Vercel IP)
+    │   Vercel (Next.js — App Router, SSR, API routes)
+    │       │
+    │       ├── Prisma / SSL ──────────────────────────► RDS PostgreSQL (private subnet)
+    │       │                                            (Phase 0: publicly_accessible=true — ADR-007)
+    │       │                                            (Pre-launch: PgBouncer via NLB — Issue #28)
+    │       │
+    │       └── HTTP + X-Internal-API-Key ─────────────► ai.scorelab.com
+    │                                                          │
+    ├── ai.scorelab.com                                        │
+    │       │                                                  │
+    │       ▼ (Route 53 alias → ALB)                          │
+    │   ALB (HTTPS, ACM cert, public subnets)  ◄──────────────┘
+    │       │
+    │       ▼
+    │   ECS Fargate (Python AI service, private subnets)
+    │       │
+    │       └── ElastiCache Redis (private subnet — rate limiting, Phase 4)
     │
-    ▼
-CloudFront (CDN — static assets, caching)
-    │
-    ▼
-Application Load Balancer
-    │
-    └── /* ──────────────► ECS Fargate (Next.js)
-                                │
-                                ├── RDS PostgreSQL
-                                ├── ElastiCache Redis
-                                └── ECS Fargate (Python AI service — internal, not behind ALB)
+    └── assets via CloudFront (xxxx.cloudfront.net → S3)
 
 Cloudflare Stream ◄──── video upload/delivery (separate from AWS stack)
 ```
 
 **Key decisions:**
-- Python AI service is NOT behind the load balancer — reachable only from within the VPC by the Next.js service
-- Next.js runs on ECS Fargate (or Vercel — ADR pending); if Vercel, the Python service is still on ECS Fargate
+- **Next.js runs on Vercel** (ADR-002) — not ECS. Vercel handles preview deployments, CDN, and edge routing.
+- **Python AI service runs on ECS Fargate behind an internet-facing ALB** — required because Vercel serverless functions run outside the AWS VPC and cannot reach VPC-internal resources. The ALB is HTTPS-only. All requests require a valid `X-Internal-API-Key` header validated in FastAPI middleware before any route logic runs (see `fastapi-internal-api-key-pattern.md`).
+- **RDS Phase 0 caveat:** `publicly_accessible = true` so Vercel can reach it (see ADR-007 and Issue #28 for the pre-launch PgBouncer migration).
+- **ElastiCache Redis is VPC-private** — only ECS tasks can reach it. Vercel's Redis needs (rate limiting in Phase 4) will use Upstash, a serverless Redis designed for edge environments.
 - RDS PostgreSQL with automated backups (daily) and point-in-time recovery
-- ElastiCache Redis — managed, no operational overhead
-- ACM for TLS — free, auto-renewing
-- AWS Secrets Manager for all secrets; ECS task roles inject them as environment variables at launch
+- ACM for TLS — free, auto-renewing wildcard cert (`scorelab.com` + `*.scorelab.com`)
+- AWS Secrets Manager for all secrets; ECS task execution roles inject them as environment variables at launch
 
 ---
 

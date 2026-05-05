@@ -35,7 +35,7 @@ resource "aws_security_group" "ecs" {
     to_port     = 6379
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
-    description = "Outbound Redis (ElastiCache — Phase 4 rate limiting)"
+    description = "Outbound Redis (ElastiCache - Phase 4 rate limiting)"
   }
 
   tags = { Name = "${local.name}-ecs-sg" }

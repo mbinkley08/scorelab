@@ -65,7 +65,7 @@ resource "aws_security_group_rule" "rds_inbound_public" {
   protocol          = "tcp"
   cidr_blocks       = ["0.0.0.0/0"]
   security_group_id = aws_security_group.rds.id
-  description       = "Phase 0: Vercel → RDS (replace with PgBouncer SG rule before launch)"
+  description       = "Phase 0: Vercel to RDS (replace with PgBouncer SG rule before launch)"
 }
 
 resource "aws_security_group_rule" "rds_egress" {

@@ -1,6 +1,6 @@
 locals {
-  name            = "scorelab-${var.environment}"
-  s3_origin_id    = "s3-${var.assets_bucket_id}"
+  name         = "scorelab-${var.environment}"
+  s3_origin_id = "s3-${var.assets_bucket_id}"
 }
 
 resource "aws_cloudfront_origin_access_control" "assets" {

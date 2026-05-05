@@ -104,10 +104,10 @@ resource "aws_db_instance" "main" {
   backup_window           = "03:00-04:00"
   maintenance_window      = "sun:04:00-sun:05:00"
 
-  deletion_protection      = true
-  skip_final_snapshot      = false
+  deletion_protection       = true
+  skip_final_snapshot       = false
   final_snapshot_identifier = "${local.name}-final-snapshot"
-  copy_tags_to_snapshot    = true
+  copy_tags_to_snapshot     = true
 
   performance_insights_enabled = true
 

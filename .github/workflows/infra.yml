@@ -34,8 +34,7 @@ jobs:
   plan-staging:
     name: Terraform plan (staging)
     needs: validate
-    if: github.event_name == 'pull_request'
-    continue-on-error: true
+    if: github.event_name == 'pull_request' && vars.BOOTSTRAP_COMPLETE == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -57,8 +56,7 @@ jobs:
   apply-staging:
     name: Terraform apply (staging)
     needs: validate
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    continue-on-error: true
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.BOOTSTRAP_COMPLETE == 'true'
     runs-on: ubuntu-latest
     environment: staging
     defaults:

@@ -234,16 +234,51 @@ policy = jsonencode({
 
 ---
 
+## terraform fmt Alignment Rules
+
+`terraform fmt` aligns `=` signs within groups of consecutive attribute assignments. The rule that trips people up:
+
+**A multi-line value breaks the alignment group.** Any attribute whose value spans multiple lines is treated as its own group of one. Only consecutive attributes where all values fit on a single line are aligned together.
+
+```text
+# Version and Statement are NOT aligned — Statement's value is multi-line
+Version = "2012-10-17"
+Statement = [{
+  ...
+}]
+
+# Effect, Principal, Action ARE aligned — Principal's value is inline (one line)
+Effect    = "Allow"
+Principal = { Service = "ecs-tasks.amazonaws.com" }
+Action    = "sts:AssumeRole"
+
+# Effect is NOT aligned with Action or Resource — Action's value is multi-line
+Effect = "Allow"
+Action = [
+  "logs:CreateLogStream",
+  "logs:PutLogEvents"
+]
+Resource = "arn:aws:logs:..."
+```
+
+The column for an alignment group is: `max_key_length + 1`. Each shorter key is padded with spaces to reach that column.
+
+**Practical rule:** don't manually space `=` signs in Terraform files. Let `terraform fmt` do it. Install terraform locally (`winget install HashiCorp.Terraform`) and run `terraform fmt -diff -recursive ./infra` to see exactly what fmt wants before committing.
+
+---
+
 ## Workflow in CI (ScoreLab Pattern)
 
 | Job | When | What it does |
 |-----|------|-------------|
 | `validate` | Every PR + push | `init -backend=false`, `fmt -check`, `validate` — no AWS creds needed |
-| `plan-staging` | PR only | `init` with real backend, `plan` against staging.tfvars.example — continue-on-error until Issue #27 done |
-| `apply-staging` | Merge to main | `apply` staging |
+| `plan-staging` | PR only, bootstrap done | `init` with real backend, `plan` against staging.tfvars.example |
+| `apply-staging` | Merge to main, bootstrap done | `apply` staging |
 | `apply-production` | Release tag | `apply` production — requires manual approval in GitHub env |
 
 `terraform init -backend=false` is the key to running format checks and validation without needing the S3 backend to exist.
+
+`plan-staging` and `apply-staging` are gated on `vars.BOOTSTRAP_COMPLETE == 'true'` (a GitHub Actions repository variable). Until that variable is set, these jobs are skipped — not failed. Set it in Settings → Variables → Actions after running `bootstrap.sh` per Issue #27.
 
 ---
 
@@ -254,3 +289,5 @@ policy = jsonencode({
 - **Secrets in state.** Random passwords and Secrets Manager values appear in the state file. The S3 state bucket must be encrypted and have least-privilege access.
 - **Backend can't use variables.** The S3 bucket name, key, and region in the `backend` block are always literal strings.
 - **Order of `terraform apply` matters across modules.** If the ACM cert DNS validation record isn't created before the ALB references the cert ARN, the cert won't be issued and the ALB HTTPS listener will fail to create. Terraform handles this automatically via the dependency graph — don't manually reorder `module` blocks.
+- **Security group rule descriptions are ASCII-only.** The AWS provider enforces `^[0-9A-Za-z_ .:/()#,@\[\]+=&;{}!$*-]*$` on ingress/egress `description` fields. Em dashes (—), right arrows (→), and any other Unicode outside that set will fail `terraform validate`. Use regular hyphens and plain English.
+- **`aws_s3_bucket_lifecycle_configuration` rules require a `filter` block.** Omitting it is a warning today and will be an error in a future provider version. Use `filter {}` (empty) to apply the rule to all objects, or `filter { prefix = "some/prefix/" }` to scope it.

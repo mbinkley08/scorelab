@@ -274,6 +274,12 @@ tests
 
 testSections
 ├── id, testId, name (MATH | ENGLISH | READING | SCIENCE | WRITING)
+│     ⚠ SAT's combined "Reading and Writing" section uses the READING enum value.
+│       The SectionName enum has no READING_WRITING variant — adding one requires a migration.
+│       The displayName column ("Reading and Writing") is what users see. Code that needs to
+│       distinguish SAT Reading/Writing from ACT Reading must join to the parent Test and check
+│       testName, not assume READING always means ACT. If a READING_WRITING enum value is ever
+│       added, seed.ts and any code with READING assumptions will need to be updated.
 └── linked to: domains, questions
 
 domains

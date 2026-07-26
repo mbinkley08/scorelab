@@ -21,6 +21,7 @@ Two levels:
 | [ADR-005](ADR-005-cron-job-mechanism.md) | Cron Job Mechanism: Vercel Cron Jobs | Accepted | 2026-04-21 |
 | [ADR-006](ADR-006-student-auth-model.md) | Student Authentication Model: Google OAuth only, parent-initiated account linking | Accepted | 2026-04-21 |
 | [ADR-007](ADR-007-rds-public-access.md) | Public RDS in Phase 0 — Vercel connectivity tradeoff, replace with PgBouncer before launch | Accepted | 2026-05-03 |
+| [ADR-008](ADR-008-shared-content-service.md) | Extract skills/question bank into a shared Content Service (Atlas) | Accepted | 2026-07-25 |
 
 ### Coding ADRs
 

@@ -40,8 +40,9 @@ ScoreLab is a two-service system backed by a relational database, a cache layer,
 │  - users         │             │  - AI Voice Tutor sessions     │
 │  - students      │             │  - Claude API integration      │
 │  - subscriptions │             │  - Topic-lock guardrail        │
-│  - questions     │             │  - Teaching-mode guardrail     │
-│  - test attempts │             │  - Prompt caching              │
+│  - test attempts │             │  - Teaching-mode guardrail     │
+│  (question data  │             │  - Prompt caching              │
+│   lives in Atlas)│             │                                │
 │  - answers       │             │  - OpenAI TTS integration      │
 │  - messages      │             │  - Per-session cost logging    │
 │  - videos        │             │  - Rate limit enforcement      │
@@ -63,8 +64,13 @@ ScoreLab is a two-service system backed by a relational database, a cache layer,
                             │  Stripe (billing + subscriptions)    │
                             │  Microsoft Teams (scheduling)        │
                             │  Cloudflare Stream (video storage)   │
+                            │  Atlas (skills + question bank —     │
+                            │    internal ecosystem service, not   │
+                            │    third-party; HTTPS + API key)     │
                             └──────────────────────────────────────┘
 ```
+
+**Atlas:** ScoreLab no longer owns skill/question content directly. `tests`, `testSections`, `domains`, `questions`, and `answerChoices` live in Atlas — a shared service also consumed by Project Sauron (and later Project Mimir) so the same question bank investment pays off across the whole ecosystem. ScoreLab calls Atlas over HTTPS with a service API key, the same pattern used for the Next.js ↔ Python AI service boundary. See ADR-008 and `Atlas/planning/`.
 
 ---
 
@@ -114,6 +120,18 @@ The intelligence layer. Owns everything involving the LLM and TTS. Not publicly 
 - **Prompt caching required** — the system prompt (guardrails + subject context) is large and identical across sessions; cached at ~10% of normal token cost from day one
 
 **Port:** 8000 (local), internal-only in production
+
+---
+
+### Atlas (External Dependency)
+
+Not part of this repo. A separate ecosystem service owning the skills taxonomy and question bank, shared with Project Sauron (and later Project Mimir). See `IdeaProjects/Atlas/planning/` for its own about/architecture/data docs and ADR-008 in this project's `adr/` folder for the rationale.
+
+**How ScoreLab uses it:**
+- Test delivery (diagnostic + practice) fetches question sets from Atlas by section/domain/difficulty instead of querying a local `questions` table
+- Results are cached in Redis (`questions:{testId}:{sectionId}`, 1 hour TTL) to avoid an Atlas round-trip on every test load
+- ScoreLab's own tables (`testEnrollments`, `testAttempts`, `studentAnswers`) store Atlas question/section IDs by reference — no local foreign key, since Atlas is a separate database
+- Authenticated via a service-to-service API key (`X-Internal-API-Key`-style header), validated before any Atlas route logic runs
 
 ---
 
@@ -268,32 +286,14 @@ subscriptions
 ├── currentPeriodEnd, createdAt, updatedAt
 └── linked to: studentProfile
 
-tests
-├── id, name (ACT | SAT | ...), active, createdAt
-└── linked to: testSections, testEnrollments
-
-testSections
-├── id, testId, name (MATH | ENGLISH | READING | SCIENCE | WRITING)
-│     ⚠ SAT's combined "Reading and Writing" section uses the READING enum value.
-│       The SectionName enum has no READING_WRITING variant — adding one requires a migration.
-│       The displayName column ("Reading and Writing") is what users see. Code that needs to
-│       distinguish SAT Reading/Writing from ACT Reading must join to the parent Test and check
-│       testName, not assume READING always means ACT. If a READING_WRITING enum value is ever
-│       added, seed.ts and any code with READING assumptions will need to be updated.
-└── linked to: domains, questions
-
-domains
-├── id, testSectionId, name (e.g., "Fractions", "Punctuation")
-└── linked to: questions
-
-questions
-├── id, testSectionId, domainId, questionType, body, explanation
-├── difficulty (1-5), active, createdAt
-└── linked to: answerChoices, studentAnswers
-
-answerChoices
-├── id, questionId, choiceLetter, body, isCorrect
-└── linked to: question
+┌─────────────────────────────────────────────────────────────────┐
+│ tests, testSections, domains, questions, answerChoices moved to │
+│ Atlas (see ADR-008). ScoreLab references them by ID only — the  │
+│ tables below no longer exist in ScoreLab's own schema. Section   │
+│ naming quirk (SAT "Reading and Writing" uses the READING enum    │
+│ value; no READING_WRITING variant exists) now lives in Atlas's   │
+│ schema, not ScoreLab's. See Atlas/planning/data.md.              │
+└─────────────────────────────────────────────────────────────────┘
 
 testEnrollments
 ├── id, studentProfileId, testId, enrolledAt
@@ -543,6 +543,7 @@ Cloudflare Stream ◄──── video upload/delivery (separate from AWS stack
 | LLM cost abuse | Per-user session rate limits in Redis; session cost logging in database |
 | Dependency vulnerabilities | Dependabot + Snyk in CI; build fails on high-severity CVEs |
 | IAM | Least-privilege; Next.js task role cannot read AI service secrets; Python task role cannot read Stripe keys |
+| Atlas access | Service-to-service API key required on every request; ScoreLab's key is scoped read-only (no question-content write access) |
 
 ---
 

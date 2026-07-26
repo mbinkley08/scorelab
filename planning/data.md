@@ -46,15 +46,14 @@ All tables, fields, indexes, and constraints. This is the authoritative data mod
 Role:               PARENT | STUDENT | TUTOR | ADMIN
 SubscriptionTier:   FREE | CORE | AI | COACH | PREMIUM
 SubscriptionStatus: ACTIVE | CANCELED | PAST_DUE | INCOMPLETE
-TestName:           ACT | SAT
-SectionName:        MATH | ENGLISH | READING | SCIENCE | WRITING
 AttemptType:        DIAGNOSTIC | PRACTICE
 AttemptStatus:      IN_PROGRESS | COMPLETED | ABANDONED
 SessionStatus:      SCHEDULED | COMPLETED | CANCELED
 AiSessionStatus:    ACTIVE | COMPLETED | RATE_LIMITED | ABANDONED
 MessageRole:        USER | ASSISTANT
-Difficulty:         ONE | TWO | THREE | FOUR | FIVE
 ```
+
+`TestName`, `SectionName`, and `Difficulty` moved to Atlas along with the tables that used them (see ADR-008). ScoreLab stores `testId`/`sectionId` as opaque strings referencing Atlas records — it no longer needs local enums for content it doesn't own.
 
 ### Users & Accounts
 
@@ -110,66 +109,11 @@ subscriptions
   @@index([stripeSubscriptionId])
 ```
 
-### Test Structure (Static / Seeded Content)
+### Test Structure — Moved to Atlas
 
-```
-tests
-  id                  String        @id @default(cuid())
-  name                TestName      @unique
-  displayName         String        (e.g., "ACT", "SAT")
-  active              Boolean       @default(true)
-  createdAt           DateTime      @default(now())
+`tests`, `testSections`, `domains`, `questions`, and `answerChoices` no longer live in ScoreLab's schema. They live in Atlas, the shared skills/question-bank service also consumed by Project Sauron (and later Project Mimir). See `Atlas/planning/data.md` for the authoritative schema (renamed there to `subjects`/`sections` to reflect that Atlas serves classroom content in addition to ACT/SAT) and ADR-008 for the rationale.
 
-testSections
-  id                  String        @id @default(cuid())
-  testId              String
-  name                SectionName
-  displayName         String        (e.g., "Mathematics", "English")
-  timeLimitMinutes    Int
-  questionCount       Int
-  createdAt           DateTime      @default(now())
-
-  test                tests         @relation(testId)
-  @@unique([testId, name])
-  @@index([testId])
-
-domains
-  id                  String        @id @default(cuid())
-  testSectionId       String
-  name                String        (e.g., "Fractions", "Punctuation", "Inference")
-  createdAt           DateTime      @default(now())
-
-  testSection         testSections  @relation(testSectionId)
-  @@index([testSectionId])
-
-questions
-  id                  String        @id @default(cuid())
-  testSectionId       String
-  domainId            String
-  questionType        String        (e.g., "multiple-choice", "grid-in")
-  body                String        @db.Text
-  explanation         String        @db.Text
-  difficulty          Difficulty
-  active              Boolean       @default(true)
-  createdAt           DateTime      @default(now())
-
-  testSection         testSections  @relation(testSectionId)
-  domain              domains       @relation(domainId)
-  @@index([testSectionId])
-  @@index([domainId])
-  @@index([testSectionId, domainId])
-
-answerChoices
-  id                  String        @id @default(cuid())
-  questionId          String
-  choiceLetter        String        (A | B | C | D | E | F)
-  body                String        @db.Text
-  isCorrect           Boolean
-
-  question            questions     @relation(questionId)
-  @@index([questionId])
-  @@unique([questionId, choiceLetter])
-```
+ScoreLab holds no local copy of question content. `testEnrollments`, `testAttempts`, and `studentAnswers` (below) reference Atlas `testId`/`sectionId`/`questionId` values as opaque strings — validated against the Atlas API at write time, with no local foreign key (Atlas is a separate database).
 
 ### Enrollments & Assessments
 
@@ -341,7 +285,7 @@ Redis is used for four purposes. All keys are namespaced. Redis is not the sourc
 | `rate-limit:ai:{studentProfileId}:daily` | Integer count | Until midnight UTC | Limits reset (conservative — student gets a fresh limit) |
 | `rate-limit:ai:{studentProfileId}:monthly` | Integer count | Until end of month | Limits reset |
 | `analytics:{studentProfileId}:progress` | JSON — cached progress query result | 5 minutes | Cache miss triggers fresh DB query |
-| `questions:{testId}:{sectionId}` | JSON array — question bank for a section | 1 hour | Cache miss triggers fresh DB query |
+| `questions:{testId}:{sectionId}` | JSON array — question bank for a section, fetched from Atlas | 1 hour | Cache miss triggers fresh Atlas API call, not a local DB query |
 
 **Redis failure behavior:** If Redis is unavailable, the application falls back gracefully for cache misses (re-query the database). Rate limiting becomes unavailable — the fail-open behavior (allow the request) is acceptable for brief Redis outages. Staged test answers are the only data that cannot be recovered from a Redis failure. Students are warned that closing the browser during a test may cause answer loss.
 
@@ -381,6 +325,10 @@ When a parent requests account deletion:
 ### Data Residency
 
 All data is stored in AWS `us-east-2` (Ohio). No cross-region replication in V1. This is noted in the privacy policy.
+
+### Future: Class Database Read Access (V2+, Not Scheduled)
+
+Project Sauron (and later Project Mimir) will own a Class Database, populated from their Student Database, for schools/classes that purchase ScoreLab seats in bulk instead of parents signing up individually. ScoreLab may eventually read from that Class Database to support class-based rostering and bulk subscription management. This is explicitly **not** part of V1 — it is noted here only so that today's account/subscription model doesn't accidentally foreclose it. No schema changes are made for this now.
 
 ---
 

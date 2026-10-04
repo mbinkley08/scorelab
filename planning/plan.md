@@ -53,7 +53,9 @@ A parent can visit the site, read what it is, sign up with Google, hit the COPPA
 - SAT diagnostic content: seeded into Atlas, covering all sections (Math, Reading/Writing)
 - Test enrollment flow: at sign-up, parent selects which test(s) the student is preparing for; student is enrolled in those test's diagnostic (`testEnrollments` stores Atlas `testId` by reference)
 - Test delivery engine: presents questions one at a time, tracks time per question, enforces section structure, handles completion
-- Scoring engine: calculates section scores and composite score; breaks down performance by domain and question type
+- Diagnostic blueprint: ScoreLab-owned config defining how many questions per Atlas domain each diagnostic section serves (keyed by Atlas domain ID). This is product logic, not content, so it stays in ScoreLab; the questions themselves are sampled from Atlas
+- Scoring engine: calculates section scores and composite score using raw-to-scaled scale tables fetched from Atlas (Atlas ADR-007), recording the table version used; breaks down performance by domain and question type, keyed by Atlas IDs
+- ACT Writing: graded against Atlas's canonical `lookFor`/`points` for the prompt. ScoreLab has no local rubric override (unlike Sauron, per Atlas ADR-005)
 - Diagnostic results stored per student per attempt: every answer (correct/incorrect), time spent, domain, question type
 - Results dashboard: section scores, domain breakdown (bar charts or equivalent), question-type breakdown, strengths highlighted, gaps highlighted
 - Tutor results view: same data as student/parent view, formatted for session prep
@@ -148,6 +150,7 @@ A student with multiple completed practice tests has visible score progression g
 - Per-session cost logging in the database: enables cost monitoring, abuse detection, and future per-user usage analytics
 - Rate limiting: per-user limits on AI sessions per day and per month enforced at the API layer; limits defined per subscription tier
 - Topic-lock rejection events logged: every time the guardrail fires, the event is stored (timestamp, student, rejected input category) — monitoring, not surveillance
+- AI-generated practice questions are ephemeral: they exist only in the session transcript and are never stored as ScoreLab-owned questions. A generated question may be submitted to Atlas as a review candidate (`POST /question-candidates`, Atlas ADR-006) carrying only question content and provenance (target domain, model, prompt version). No student ID, transcript excerpt, or student-typed text is ever sent (COPPA). Promotion in Atlas never rewrites past transcripts
 
 ### Definition of Done
 

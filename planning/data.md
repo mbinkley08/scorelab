@@ -137,7 +137,7 @@ testAttempts
   startedAt           DateTime      @default(now())
   completedAt         DateTime?
   compositeScore      Float?        (null until COMPLETED)
-  sectionScores       Json?         (null until COMPLETED — map of sectionId → score)
+  sectionScores       Json?         (null until COMPLETED — map of Atlas sectionId → { scale, scaleTableVersion, domains: { [atlasDomainId]: { correct, total } }, questionTypes: { [type]: { correct, total } } }. Keys are Atlas IDs, never names, so an Atlas rename (Atlas ADR-003) cannot break stored results)
 
   @@index([studentProfileId])
   @@index([studentProfileId, testId])
@@ -148,6 +148,9 @@ studentAnswers
   attemptId           String
   questionId          String
   selectedChoiceId    String
+  sectionId           String        (Atlas reference, snapshot at answer time)
+  domainId            String        (Atlas reference, snapshot at answer time)
+  questionType        String        (snapshot at answer time)
   isCorrect           Boolean
   timeSpentSeconds    Int
   answeredAt          DateTime      @default(now())
@@ -161,6 +164,12 @@ studentAnswers
   - Prisma middleware intercepts and throws on any update/delete of studentAnswers
   - Database-level trigger raises exception on UPDATE or DELETE
   - Written only inside the submission transaction — never written incrementally
+
+  Why the snapshot columns: question content lives in Atlas, so analytics
+  cannot join studentAnswers → questions → domains locally. Storing the
+  Atlas section/domain IDs and question type at answer time keeps domain
+  breakdowns a single local GROUP BY, and keeps history accurate even if a
+  domain is later split in Atlas (ADR-003). These are references, not content.
 ```
 
 ### Content & Communication
@@ -171,9 +180,9 @@ videos
   title                 String
   description           String      @db.Text
   tutorUserId           String
-  testId                String?
-  testSectionId         String?
-  domainId              String?
+  testId                String?     (Atlas subject ID, by reference — no local FK)
+  testSectionId         String?     (Atlas section ID, by reference)
+  domainId              String?     (Atlas domain ID, by reference)
   cloudflareStreamId    String      @unique
   durationSeconds       Int
   publishedAt           DateTime?   (null = draft/processing; non-null = visible to subscribers)

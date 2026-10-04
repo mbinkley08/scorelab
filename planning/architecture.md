@@ -132,6 +132,13 @@ Not part of this repo. A separate ecosystem service owning the skills taxonomy a
 - Results are cached in Redis (`questions:{testId}:{sectionId}`, 1 hour TTL) to avoid an Atlas round-trip on every test load
 - ScoreLab's own tables (`testEnrollments`, `testAttempts`, `studentAnswers`) store Atlas question/section IDs by reference — no local foreign key, since Atlas is a separate database
 - Authenticated via a service-to-service API key (`X-Internal-API-Key`-style header), validated before any Atlas route logic runs
+- Scoring fetches the section's raw-to-scaled scale table from Atlas (Atlas ADR-007), cached in Redis with a long TTL; scoring math stays in ScoreLab
+- ScoreLab's key scopes: `questions:read` + `question-candidates:write` (Phase 4 AI tutor submissions only, Atlas ADR-006). ScoreLab never writes served content
+- Accessed through an `AtlasClient` interface: a fixture-backed fake in unit tests, the client generated from Atlas's OpenAPI spec in integration/staging/production
+
+**Answer-key data never reaches the browser early:** Atlas returns `isCorrect` and `commonMistake` with each question. The test delivery API strips both before sending a question to the client and grades server-side. They are only returned on the results page, after the attempt is COMPLETED.
+
+**ACT Writing:** graded against Atlas's canonical `lookFor`/`points` for the prompt. ScoreLab has no local rubric override.
 
 ---
 
@@ -140,7 +147,6 @@ Not part of this repo. A separate ecosystem service owning the skills taxonomy a
 ```
 app/
 ├── page.tsx                    # Role-based redirect: PARENT → /parent/dashboard, STUDENT → /student/dashboard
-│                               # (Marketing landing page not yet built — Phase 0 pending deliverable)
 ├── (auth)/                     # Auth flows (parenthetical — no URL prefix)
 │   ├── login/page.tsx          # Google OAuth sign-in — single button; backend determines role from googleId lookup
 │   ├── onboarding/page.tsx     # New parent sign-up: DOB gate (COPPA), student profile creation
@@ -303,11 +309,12 @@ testAttempts
 ├── id, studentProfileId, testId
 ├── attemptType (DIAGNOSTIC | PRACTICE)
 ├── startedAt, completedAt
-├── compositeSore (calculated on completion)
+├── compositeScore, sectionScores (calculated on completion; keyed by Atlas IDs, includes scale table version)
 └── linked to: studentAnswers
 
 studentAnswers
-├── id, attemptId, questionId, selectedChoiceId
+├── id, attemptId, questionId, selectedChoiceId (Atlas IDs, by reference)
+├── sectionId, domainId, questionType (Atlas reference snapshot taken at answer time)
 ├── isCorrect, timeSpentSeconds
 └── (no updatedAt — answers are immutable once submitted; written in one transaction at submission)
 
@@ -399,7 +406,7 @@ Analytics are served from PostgreSQL aggregation queries for most use cases. The
 
 **Query patterns:**
 - Score progression: `SELECT attemptType, completedAt, compositeScore FROM testAttempts WHERE studentProfileId = ? ORDER BY completedAt`
-- Domain breakdown: `SELECT d.name, COUNT(*) filter(isCorrect) / COUNT(*) as accuracy FROM studentAnswers JOIN questions JOIN domains GROUP BY d.name`
+- Domain breakdown: `SELECT domainId, COUNT(*) filter(isCorrect) / COUNT(*) as accuracy FROM studentAnswers WHERE attemptId IN (...) GROUP BY domainId`. No join to question content (it lives in Atlas); domain IDs are resolved to display names through the cached Atlas client. Grouping by ID, never name, means an Atlas rename (ADR-003) never splits a student's history
 - All queries are parameterized via Prisma raw queries or Prisma's query builder — no string interpolation
 
 **Caching:** Analytics results for a student are cached in Redis with a short TTL (5 minutes). A new test attempt invalidates the cache for that student. This avoids re-running expensive aggregations on every dashboard visit.

@@ -147,7 +147,8 @@ studentAnswers
   id                  String        @id @default(cuid())
   attemptId           String
   questionId          String
-  selectedChoiceId    String
+  selectedChoiceId    String?       (Atlas answer choice ID; multiple choice only)
+  responseText        String?       @db.Text  (Grid-In value or essay text; non-MC only)
   sectionId           String        (Atlas reference, snapshot at answer time)
   domainId            String        (Atlas reference, snapshot at answer time)
   questionType        String        (snapshot at answer time)
@@ -160,9 +161,13 @@ studentAnswers
   @@index([attemptId])
   @@index([attemptId, questionId])
 
+  CHECK constraint: exactly one of selectedChoiceId or responseText is set.
+
   Immutability enforcement:
-  - Prisma middleware intercepts and throws on any update/delete of studentAnswers
-  - Database-level trigger raises exception on UPDATE or DELETE
+  - Prisma extension (lib/db.ts) throws on any update/delete of studentAnswers
+  - Database-level trigger (ADR-C007) always rejects UPDATE; rejects DELETE and
+    TRUNCATE unless the transaction ran SET LOCAL scorelab.coppa_purge = 'on',
+    which only the COPPA account-deletion and retention purge paths may do
   - Written only inside the submission transaction — never written incrementally
 
   Why the snapshot columns: question content lives in Atlas, so analytics
@@ -225,8 +230,9 @@ messages
   @@index([studentProfileId])
   @@index([sentAt])
 
-  Immutability enforcement: same two-layer pattern as studentAnswers.
-  No UPDATE or DELETE is permitted at any layer, by any role, ever.
+  Immutability enforcement: same two-layer pattern as studentAnswers (ADR-C007).
+  No UPDATE is permitted at any layer, by any role, ever. DELETE happens only
+  through the COPPA purge opt-in, never as an edit or moderation action.
 ```
 
 ### Scheduling
@@ -295,8 +301,11 @@ Redis is used for four purposes. All keys are namespaced. Redis is not the sourc
 | `rate-limit:ai:{studentProfileId}:monthly` | Integer count | Until end of month | Limits reset |
 | `analytics:{studentProfileId}:progress` | JSON — cached progress query result | 5 minutes | Cache miss triggers fresh DB query |
 | `questions:{testId}:{sectionId}` | JSON array — question bank for a section, fetched from Atlas | 1 hour | Cache miss triggers fresh Atlas API call, not a local DB query |
+| `taxonomy:subjects`, `taxonomy:sections:{subjectId}`, `taxonomy:domains:{sectionId}` | JSON array — Atlas taxonomy | 1 hour | Cache miss triggers fresh Atlas API call |
+| `scale-table:{sectionId}:active` | JSON — active Atlas scale table for a section (Atlas ADR-007) | 1 hour (the active version can change) | Cache miss triggers fresh Atlas API call |
+| `scale-table:{sectionId}:v{version}` | JSON — a specific published scale table version | 30 days (published versions are never edited) | Cache miss triggers fresh Atlas API call |
 
-**Redis failure behavior:** If Redis is unavailable, the application falls back gracefully for cache misses (re-query the database). Rate limiting becomes unavailable — the fail-open behavior (allow the request) is acceptable for brief Redis outages. Staged test answers are the only data that cannot be recovered from a Redis failure. Students are warned that closing the browser during a test may cause answer loss.
+**Redis failure behavior:** If Redis is unavailable, the application falls back gracefully for cache misses (re-query the database, or call Atlas for Atlas-backed keys). The Atlas cache waits at most 500ms for the first Redis connection, then skips the cache immediately while Redis is down, and never caches an Atlas error (`lib/atlas/cached-client.ts`). Rate limiting becomes unavailable — the fail-open behavior (allow the request) is acceptable for brief Redis outages. Staged test answers are the only data that cannot be recovered from a Redis failure. Students are warned that closing the browser during a test may cause answer loss.
 
 ---
 

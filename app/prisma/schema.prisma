@@ -30,19 +30,6 @@ enum SubscriptionStatus {
   INCOMPLETE
 }
 
-enum TestName {
-  ACT
-  SAT
-}
-
-enum SectionName {
-  MATH
-  ENGLISH
-  READING
-  SCIENCE
-  WRITING
-}
-
 enum AttemptType {
   DIAGNOSTIC
   PRACTICE
@@ -70,14 +57,6 @@ enum AiSessionStatus {
 enum MessageRole {
   USER
   ASSISTANT
-}
-
-enum Difficulty {
-  ONE
-  TWO
-  THREE
-  FOUR
-  FIVE
 }
 
 // ─── Users & Accounts ────────────────────────────────────────────────────────
@@ -154,104 +133,19 @@ model Subscription {
   @@map("subscriptions")
 }
 
-// ─── Test Structure (static / seeded content) ────────────────────────────────
-
-model Test {
-  id          String   @id @default(cuid())
-  name        TestName @unique
-  displayName String
-  active      Boolean  @default(true)
-  createdAt   DateTime @default(now())
-
-  sections    TestSection[]
-  enrollments TestEnrollment[]
-  attempts    TestAttempt[]
-  videos      Video[]
-
-  @@map("tests")
-}
-
-model TestSection {
-  id               String      @id @default(cuid())
-  testId           String
-  name             SectionName
-  displayName      String
-  timeLimitMinutes Int
-  questionCount    Int
-  createdAt        DateTime    @default(now())
-
-  test      Test       @relation(fields: [testId], references: [id])
-  domains   Domain[]
-  questions Question[]
-  videos    Video[]
-
-  @@unique([testId, name])
-  @@index([testId])
-  @@map("test_sections")
-}
-
-model Domain {
-  id            String   @id @default(cuid())
-  testSectionId String
-  name          String
-  createdAt     DateTime @default(now())
-
-  testSection TestSection @relation(fields: [testSectionId], references: [id])
-  questions   Question[]
-  videos      Video[]
-
-  @@index([testSectionId])
-  @@map("domains")
-}
-
-model Question {
-  id            String     @id @default(cuid())
-  testSectionId String
-  domainId      String
-  questionType  String
-  body          String     @db.Text
-  explanation   String     @db.Text
-  difficulty    Difficulty
-  active        Boolean    @default(true)
-  createdAt     DateTime   @default(now())
-
-  testSection    TestSection    @relation(fields: [testSectionId], references: [id])
-  domain         Domain         @relation(fields: [domainId], references: [id])
-  answerChoices  AnswerChoice[]
-  studentAnswers StudentAnswer[]
-
-  @@index([testSectionId])
-  @@index([domainId])
-  @@index([testSectionId, domainId])
-  @@map("questions")
-}
-
-model AnswerChoice {
-  id           String  @id @default(cuid())
-  questionId   String
-  choiceLetter String
-  body         String  @db.Text
-  isCorrect    Boolean
-
-  question       Question        @relation(fields: [questionId], references: [id])
-  studentAnswers StudentAnswer[]
-
-  @@unique([questionId, choiceLetter])
-  @@index([questionId])
-  @@map("answer_choices")
-}
-
 // ─── Enrollments & Assessments ───────────────────────────────────────────────
+// Content (subjects, sections, domains, questions, answer choices) lives in
+// Atlas (ADR-008). Every Atlas ID below is an opaque reference string with no
+// local foreign key; it is validated against the Atlas API at write time.
 
 model TestEnrollment {
   id                    String    @id @default(cuid())
   studentProfileId      String
-  testId                String
+  testId                String    // Atlas subject ID
   enrolledAt            DateTime  @default(now())
   diagnosticCompletedAt DateTime?
 
   studentProfile StudentProfile @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
-  test           Test           @relation(fields: [testId], references: [id])
 
   @@unique([studentProfileId, testId])
   @@index([studentProfileId])
@@ -261,7 +155,7 @@ model TestEnrollment {
 model TestAttempt {
   id               String        @id @default(cuid())
   studentProfileId String
-  testId           String
+  testId           String        // Atlas subject ID
   attemptType      AttemptType
   status           AttemptStatus @default(IN_PROGRESS)
   startedAt        DateTime      @default(now())
@@ -270,7 +164,6 @@ model TestAttempt {
   sectionScores    Json?
 
   studentProfile StudentProfile  @relation(fields: [studentProfileId], references: [id], onDelete: Cascade)
-  test           Test             @relation(fields: [testId], references: [id])
   studentAnswers StudentAnswer[]
 
   @@index([studentProfileId])
@@ -281,18 +174,24 @@ model TestAttempt {
 
 // Immutable — no UPDATE or DELETE permitted at any layer.
 // Enforced by Prisma extension in lib/db.ts and a database-level trigger.
+// Exactly one of selectedChoiceId (multiple choice) or responseText (Grid-In
+// value, essay text) is set, enforced by a CHECK constraint in the migration.
+// sectionId, domainId, and questionType are Atlas reference snapshots taken at
+// answer time so domain analytics stay a local GROUP BY (planning/data.md).
 model StudentAnswer {
   id               String   @id @default(cuid())
   attemptId        String
-  questionId       String
-  selectedChoiceId String
+  questionId       String   // Atlas question ID
+  selectedChoiceId String?  // Atlas answer choice ID
+  responseText     String?  @db.Text
+  sectionId        String   // Atlas section ID
+  domainId         String   // Atlas domain ID
+  questionType     String
   isCorrect        Boolean
   timeSpentSeconds Int
   answeredAt       DateTime @default(now())
 
-  attempt        TestAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
-  question       Question     @relation(fields: [questionId], references: [id])
-  selectedChoice AnswerChoice @relation(fields: [selectedChoiceId], references: [id])
+  attempt TestAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
 
   @@unique([attemptId, questionId])
   @@index([attemptId])
@@ -307,19 +206,16 @@ model Video {
   title              String
   description        String    @db.Text
   tutorUserId        String
-  testId             String?
-  testSectionId      String?
-  domainId           String?
+  testId             String?   // Atlas subject ID
+  testSectionId      String?   // Atlas section ID
+  domainId           String?   // Atlas domain ID
   cloudflareStreamId String    @unique
   durationSeconds    Int
   publishedAt        DateTime?
   createdAt          DateTime  @default(now())
 
-  tutor       User         @relation(fields: [tutorUserId], references: [id])
-  test        Test?        @relation(fields: [testId], references: [id])
-  testSection TestSection? @relation(fields: [testSectionId], references: [id])
-  domain      Domain?      @relation(fields: [domainId], references: [id])
-  videoViews  VideoView[]
+  tutor      User        @relation(fields: [tutorUserId], references: [id])
+  videoViews VideoView[]
 
   @@index([testId])
   @@index([testSectionId])

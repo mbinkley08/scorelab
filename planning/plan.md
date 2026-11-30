@@ -49,7 +49,7 @@ A parent can visit the site, read what it is, sign up with Google, hit the COPPA
 
 - **Atlas integration, not local ownership:** question/skill content now lives in Atlas, the shared service also consumed by Project Sauron (see ADR-008). This phase builds ScoreLab's Atlas API client and the local reference/caching layer — it does not build a local question bank schema.
 - Atlas API client: typed client for fetching subjects/sections/domains/questions by criteria (section, domain, difficulty, count), with the Redis caching layer (`questions:{testId}:{sectionId}`, 1 hour TTL) in front of it (done in #53, with taxonomy and scale-table caching and a fail-open Redis layer, ADR-C008)
-- Vercel-reachable Redis (Upstash) provisioned for production, since the Atlas cache needs it in this phase rather than Phase 4
+- Vercel-reachable Redis (Upstash) provisioned for production, since the Atlas cache needs it in this phase rather than Phase 4 (#56)
 - ACT diagnostic content: seeded into Atlas, covering all five sections (Math, English, Reading, Science, Writing) with representative question distribution across domains
 - SAT diagnostic content: seeded into Atlas, covering all sections (Math, Reading/Writing)
 - Test enrollment flow: at sign-up, parent selects which test(s) the student is preparing for; student is enrolled in those test's diagnostic (`testEnrollments` stores Atlas `testId` by reference)

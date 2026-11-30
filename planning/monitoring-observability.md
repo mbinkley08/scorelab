@@ -142,6 +142,8 @@ External uptime monitoring checks the platform from outside the AWS network. A C
 ```
 Checks database connectivity (simple `SELECT 1` via Prisma) and Redis connectivity (`PING`). Returns 503 if either dependency is unreachable. Does not expose version information or internal details.
 
+A Redis 503 here is still right, even though the Atlas cache fails open (ADR-C008). Fail-open only covers Atlas content reads. In-flight test answers are staged in Redis, so Redis being down is a real outage for test-taking and should page. The health check doesn't call Atlas, so a 1-minute uptime ping doesn't add load to a shared service. Atlas availability should be monitored on the Atlas side (its own health check and uptime monitor).
+
 `GET /health` (Python service) — returns 200 with:
 ```json
 { "status": "ok" }

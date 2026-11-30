@@ -220,6 +220,9 @@ E2E tests run against the staging environment on CI. They cover complete user fl
 | Stripe (integration) | Stripe test mode keys + locally forwarded webhooks in CI | Test mode is purpose-built for this; test events are real Stripe events with no charge |
 | Cloudflare Stream | Mock the API client; return a fake stream ID | Upload/transcoding pipeline is not testable in unit/integration scope |
 | Microsoft Teams | Return a hardcoded fake meeting URL | No API integration in V1 — manual link entry; nothing to mock |
+| Atlas (unit) | `FakeAtlasClient` (`app/lib/atlas/fake-client.ts`) backed by JSON fixtures in `app/lib/atlas/fixtures/`; `HttpAtlasClient` tested with an injected `fetchFn` | Same `AtlasClient` interface as production, so callers are tested against real behavior (NOT_FOUND, validation, active-only sampling) without a running Atlas. Fixtures hold no real student data |
+| Atlas cache (unit) | `MemoryCacheStore` with an injectable clock | TTL expiry, corrupt entries, and outage-as-miss are testable without Redis |
+| Atlas (integration) | A real Atlas instance (staging or a container), once Atlas ships | Verifies the hand-written client against Atlas's actual responses, and later against its OpenAPI spec |
 
 ---
 

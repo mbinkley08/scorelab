@@ -220,7 +220,8 @@ messageThreads
 messages
   id                    String      @id @default(cuid())
   threadId              String
-  senderUserId          String
+  senderUserId          String      (no onDelete cascade yet, and students
+                                     can't be senders; to be redesigned in #54)
   studentProfileId      String
   body                  String      @db.Text
   sentAt                DateTime    @default(now())

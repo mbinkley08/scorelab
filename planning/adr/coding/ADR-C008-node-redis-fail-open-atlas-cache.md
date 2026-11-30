@@ -32,4 +32,4 @@ During testing, the obvious implementation (`await client.connect()` on first us
 ## Tradeoffs
 - During an outage, every request goes to Atlas, so Atlas must handle ScoreLab's uncached load for that time
 - The first request on a cold instance can pay up to 500ms if Redis is unreachable
-- Next.js on Vercel can't reach the VPC-private ElastiCache, so production needs a Vercel-reachable Redis (Upstash) in Phase 1 instead of Phase 4 (`architecture.md`, Infrastructure)
+- Next.js on Vercel can't reach the VPC-private ElastiCache, so production needs a Vercel-reachable Redis (Upstash) in Phase 1 instead of Phase 4 (`architecture.md`, Infrastructure; #56)

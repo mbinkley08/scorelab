@@ -85,7 +85,7 @@ Comparing the two booleans with `<>` gives XOR, which rejects both-set and neith
 ## Common Gotchas
 
 - **The trigger blocks UPDATE even with the flag.** A purge only ever deletes, so answers and messages are never edited, by anyone
-- **Every FK into an immutable table needs a cascade path.** A purge fails if a row elsewhere still references the account. Example: `messages.senderUserId` has no cascade, so deleting a parent who sent a message fails. Tracked as a follow-up issue
+- **Every FK into an immutable table needs a cascade path.** A purge fails if a row elsewhere still references the account. Example: `messages.senderUserId` has no cascade, so deleting a parent who sent a message fails. Tracked in #54
 - **Prisma doesn't know triggers or CHECKs exist.** It won't create them, and drift detection won't notice if someone drops them. They live only in hand-written migration SQL. See `prisma-migrate-diff-custom-sql.md`
 - **Test the purge with realistic data.** Make the parent a message sender or a video's tutor in the fixture, or a missing cascade won't show up
 

@@ -91,6 +91,8 @@ No third-party advertising scripts, tracking pixels, or analytics SDKs that coll
 
 When a parent requests account deletion, all student data is deleted. See `data.md` for the full cascade. The deletion request is confirmed via email to the parent before execution. A 48-hour grace period allows cancellation. Execution is logged in a `deletion_audit_log` table (retained for 7 years for compliance purposes; contains only metadata — user ID, deletion timestamp, requested by — not the deleted data itself).
 
+The deletion runs in one transaction that first sets `SET LOCAL scorelab.coppa_purge = 'on'`, so the immutability triggers allow the cascade into `student_answers` and `messages` (ADR-C007). *Known gap:* `messages.senderUserId` has no cascade, so deleting a parent who has sent a message currently fails. This must be fixed before messaging ships (#54).
+
 ---
 
 ## Authorization & Access Control
@@ -345,6 +347,8 @@ frame-src https://js.stripe.com https://customer-*.cloudflarestream.com;
 - **Dependabot:** Configured for npm (Next.js) and pip (Python). Automated PRs for patch and minor version updates. Security updates auto-merged if CI passes.
 - **Snyk:** Runs in CI on every PR. Build fails on high-severity CVEs. Medium-severity CVEs create GitHub Issues for review.
 - **Schedule:** Full Snyk scan runs weekly (cron in GitHub Actions) regardless of code changes — catches newly disclosed CVEs in unchanged dependencies.
+
+> **Status (2026-11-29):** only Dependabot (`.github/dependabot.yml`) is actually configured. No workflow runs Snyk or `npm audit` yet, which is how 3 critical production advisories (`next`, `next-auth`, `proxy-addr`) went unnoticed until a manual audit during #53. #55 fixes those and adds an `npm audit --omit=dev --audit-level=critical` gate to `nextjs.yml`. Snyk is still the target above; until it's wired in, the audit gate is the enforcing control.
 
 ---
 

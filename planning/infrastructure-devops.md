@@ -70,6 +70,8 @@ Required local secrets:
 |---|---|---|
 | `DATABASE_URL` | PostgreSQL connection string | Auto-composed from DB container |
 | `REDIS_URL` | Redis connection string | Auto-composed from Redis container |
+| `ATLAS_BASE_URL` | Atlas API base URL | Leave blank to use the fixture-backed `FakeAtlasClient`; set to a local or staging Atlas to call it |
+| `ATLAS_API_KEY` | Atlas service key (`X-Internal-API-Key`) | Issued by Atlas; set both Atlas variables or neither (setting only one makes `createAtlas()` throw on first use) |
 | `NEXTAUTH_SECRET` | NextAuth.js signing secret | `openssl rand -base64 32` |
 | `NEXTAUTH_URL` | NextAuth.js base URL | `http://localhost:3000` |
 | `GOOGLE_CLIENT_ID` | Google OAuth2 | Google Cloud Console |
@@ -201,7 +203,9 @@ Vercel environment variables hold the Next.js-specific secrets (NextAuth, Google
 | Secret | Held by | Service that reads it |
 |---|---|---|
 | `DATABASE_URL` | Vercel env vars | Next.js |
-| `REDIS_URL` | Vercel env vars | Next.js |
+| `REDIS_URL` | Vercel env vars | Next.js (Upstash `rediss://` URL, #56; required in production) |
+| `ATLAS_BASE_URL` | Vercel env vars | Next.js (required in production) |
+| `ATLAS_API_KEY` | Vercel env vars | Next.js (required in production; never sent to the browser, read only in `app/lib/atlas/`) |
 | `NEXTAUTH_SECRET` | Vercel env vars | Next.js |
 | `GOOGLE_CLIENT_ID/SECRET` | Vercel env vars | Next.js |
 | `STRIPE_SECRET_KEY` | Vercel env vars | Next.js |

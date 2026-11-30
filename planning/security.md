@@ -198,33 +198,43 @@ Message and answer immutability are not just data integrity choices — they are
 
 **Two enforcement layers (both required):**
 
-Layer 1 — Prisma middleware:
+Layer 1 — Prisma client extension (`app/lib/db.ts`; Prisma 7 removed `$use` middleware):
 ```text
-prisma.$use(async (params, next) => {
-  const immutableModels = ['Message', 'StudentAnswer'];
-  const blockedOps = ['update', 'updateMany', 'delete', 'deleteMany'];
-  if (immutableModels.includes(params.model) && blockedOps.includes(params.action)) {
-    throw new Error(`${params.action} is not permitted on ${params.model}`);
-  }
-  return next(params);
+new PrismaClient({ adapter }).$extends({
+  query: {
+    message: {
+      $allOperations({ operation, args, query }) {
+        if (["update", "updateMany", "delete", "deleteMany"].includes(operation)) {
+          throw new Error(`${operation} is not permitted on Message`);
+        }
+        return query(args);
+      },
+    },
+    // studentAnswer: same block
+  },
 });
 ```
 
-Layer 2 — Database-level trigger (in migration file):
+Layer 2 — Database-level trigger (#52 migration, ADR-C007):
 ```text
-CREATE OR REPLACE FUNCTION prevent_message_modification()
-RETURNS TRIGGER AS $$
+CREATE FUNCTION scorelab_enforce_immutable() RETURNS trigger AS $$
 BEGIN
-  RAISE EXCEPTION 'Modification of messages is not permitted';
+  IF TG_OP IN ('DELETE', 'TRUNCATE')
+     AND current_setting('scorelab.coppa_purge', true) = 'on' THEN
+    IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
+    RETURN NULL;
+  END IF;
+  RAISE EXCEPTION '% is not permitted on % (immutable table, see ADR-C007)',
+    TG_OP, TG_TABLE_NAME USING ERRCODE = 'restrict_violation';
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER messages_immutable
-  BEFORE UPDATE OR DELETE ON messages
-  FOR EACH ROW EXECUTE FUNCTION prevent_message_modification();
+-- On both messages and student_answers:
+--   BEFORE UPDATE OR DELETE ... FOR EACH ROW
+--   BEFORE TRUNCATE ... FOR EACH STATEMENT
 ```
 
-Same trigger pattern applied to `student_answers`. Both layers must be present — the middleware protects application-layer access, the trigger protects against direct database access (migrations, admin tools, future services).
+`UPDATE` is never permitted. `DELETE`/`TRUNCATE` are permitted only in a transaction that ran `SET LOCAL scorelab.coppa_purge = 'on'`, which only the COPPA account-deletion (16 CFR 312.6) and data-retention purge (312.10) paths may do. The flag ends with the transaction, so it can't leak across pooled connections. Both layers must be present — the extension protects application-layer access, the trigger protects against direct database access (migrations, admin tools, future services).
 
 ---
 
@@ -268,6 +278,21 @@ async def verify_internal_key(request: Request, call_next):
 - The key is rotated on any suspected exposure
 - Rotation procedure: generate new key → update Secrets Manager → update Vercel env vars → redeploy both services → verify
 - The key is never logged
+
+---
+
+## Internal Service Security (Next.js → Atlas)
+
+ScoreLab calls Atlas with its own `ATLAS_API_KEY` in the `X-Internal-API-Key` header (ADR-008). Only `app/lib/atlas/` reads `ATLAS_BASE_URL` or `ATLAS_API_KEY`, and the module is `server-only`, so the key can't be bundled into client code. A unit test fails if either name or an Atlas route appears anywhere else. Rotation follows the same procedure as the Python service key above.
+
+### Redis Holds Answer Keys
+
+The Atlas cache (#53, ADR-C008) stores full Atlas questions in Redis, and those include `isCorrect`, `commonMistake`, `explanation`, and `lookFor`. Anyone who can read the cache can read every answer key, so Redis is a confidentiality boundary, not just a performance layer:
+- **TLS only:** `rediss://` in every deployed environment
+- **Password required:** `REDIS_URL` comes from Vercel env vars or Secrets Manager, is never committed, and is never logged. Cache warnings log the cache key name and the error message, never `REDIS_URL` or a cached value
+- **Not publicly reachable:** Upstash with TLS and a password for Vercel, and the VPC-private ElastiCache for ECS
+- **No PII in the Atlas cache:** keys and values hold Atlas content IDs and content only. Student data (in-flight answers, rate limits, analytics) goes under its own key prefixes, and its retention follows `data.md`
+- **Leaving the browser out:** the cache is server-side only. The `toPublicQuestion()` allowlist still applies to every question sent to the client, whether it came from the cache or straight from Atlas
 
 ---
 

@@ -48,7 +48,8 @@ A parent can visit the site, read what it is, sign up with Google, hit the COPPA
 ### Deliverables
 
 - **Atlas integration, not local ownership:** question/skill content now lives in Atlas, the shared service also consumed by Project Sauron (see ADR-008). This phase builds ScoreLab's Atlas API client and the local reference/caching layer — it does not build a local question bank schema.
-- Atlas API client: typed client for fetching subjects/sections/domains/questions by criteria (section, domain, difficulty, count), with the Redis caching layer (`questions:{testId}:{sectionId}`, 1 hour TTL) in front of it
+- Atlas API client: typed client for fetching subjects/sections/domains/questions by criteria (section, domain, difficulty, count), with the Redis caching layer (`questions:{testId}:{sectionId}`, 1 hour TTL) in front of it (done in #53, with taxonomy and scale-table caching and a fail-open Redis layer, ADR-C008)
+- Vercel-reachable Redis (Upstash) provisioned for production, since the Atlas cache needs it in this phase rather than Phase 4
 - ACT diagnostic content: seeded into Atlas, covering all five sections (Math, English, Reading, Science, Writing) with representative question distribution across domains
 - SAT diagnostic content: seeded into Atlas, covering all sections (Math, Reading/Writing)
 - Test enrollment flow: at sign-up, parent selects which test(s) the student is preparing for; student is enrolled in those test's diagnostic (`testEnrollments` stores Atlas `testId` by reference)
@@ -76,7 +77,7 @@ A subscribed student can be enrolled in ACT and/or SAT, complete the full diagno
 - Tutor video upload flow: tutor uploads a video, assigns it to a test/section/domain/topic, sets a title and description
 - Video library UI: browse by test, section, domain; search by topic; thumbnail previews; playback
 - Subscription gate: video library accessible to Core tier and above; Free tier sees locked state with upgrade CTA
-- Async messaging schema: `messages` table — append-only, no UPDATE or DELETE permitted at the database level (enforced via Prisma middleware and database-level constraints); fields: sender, recipient, body, timestamp, thread/subject
+- Async messaging schema: `messages` table — append-only, no UPDATE or DELETE permitted at the database level (enforced via the Prisma extension and the database trigger already created in Phase 1 #52, see ADR-C007); fields: sender, recipient, body, timestamp, thread/subject
 - Messaging UI: student submits a question, sees their sent messages and tutor responses; tutor sees all student messages and responds inline
 - Messaging rules enforced in UI and API: no edit button, no delete button, ever, for any user role including admin
 - Email/notification on new message (tutor notified of new student question; student notified of tutor response)

@@ -129,14 +129,25 @@ Not part of this repo. A separate ecosystem service owning the skills taxonomy a
 
 **How ScoreLab uses it:**
 - Test delivery (diagnostic + practice) fetches question sets from Atlas by section/domain/difficulty instead of querying a local `questions` table
-- Results are cached in Redis (`questions:{testId}:{sectionId}`, 1 hour TTL) to avoid an Atlas round-trip on every test load
+- Results are cached in Redis (`questions:{testId}:{sectionId}`, 1 hour TTL) to avoid an Atlas round-trip on every test load. Taxonomy (`taxonomy:*`, 1 hour) and scale tables (`scale-table:{sectionId}:active`, 1 hour; `scale-table:{sectionId}:v{version}`, 30 days) are cached the same way
+- The cache fails open (ADR-C008): if Redis is down or slow to connect, the request is served straight from Atlas. Atlas errors are never cached
 - ScoreLab's own tables (`testEnrollments`, `testAttempts`, `studentAnswers`) store Atlas question/section IDs by reference — no local foreign key, since Atlas is a separate database
 - Authenticated via a service-to-service API key (`X-Internal-API-Key`-style header), validated before any Atlas route logic runs
 - Scoring fetches the section's raw-to-scaled scale table from Atlas (Atlas ADR-007), cached in Redis with a long TTL; scoring math stays in ScoreLab
 - ScoreLab's key scopes: `questions:read` + `question-candidates:write` (Phase 4 AI tutor submissions only, Atlas ADR-006). ScoreLab never writes served content
-- Accessed through an `AtlasClient` interface: a fixture-backed fake in unit tests, the client generated from Atlas's OpenAPI spec in integration/staging/production
+- Accessed through an `AtlasClient` interface (`app/lib/atlas/`, #53): `FakeAtlasClient` (JSON fixtures) in unit tests and local development without Atlas credentials, `HttpAtlasClient` when `ATLAS_BASE_URL` and `ATLAS_API_KEY` are set, wrapped in `CachedAtlasClient`. Production refuses to start without Atlas credentials or `REDIS_URL`
+- *Changed from the original plan:* the HTTP client and its types are hand-written for now, because Atlas hasn't published its OpenAPI spec yet. When it does, generate types with `openapi-typescript` and check the hand-written types against them. The `AtlasClient` interface stays the same, so callers don't change
+- Only `app/lib/atlas/` knows Atlas's URL, API key, or routes. A unit test (`atlas-module.test.ts`) fails if they appear anywhere else
 
-**Answer-key data never reaches the browser early:** Atlas returns `isCorrect` and `commonMistake` with each question. The test delivery API strips both before sending a question to the client and grades server-side. They are only returned on the results page, after the attempt is COMPLETED.
+**Answer-key data never reaches the browser early:** Atlas returns `isCorrect`, `commonMistake`, `explanation`, and (for Writing) `lookFor` with each question. Questions sent to the client must go through `toPublicQuestion()`, which builds a new object from an allowlist of fields, so a field Atlas adds later can't leak by default. Grading is server-side. The answer key is only returned on the results page, after the attempt is COMPLETED. The Redis cache holds full questions, answer keys included, so it is treated as confidential (`security.md`, "Redis Holds Answer Keys").
+
+**ScoreLab tests map to Atlas subjects by name (#53):** the parent picks "ACT" and/or "SAT" at sign-up. `getSubjectsByName()` looks those up among Atlas's active subjects by exact `name`, and `testEnrollments.testId` stores the Atlas subject ID it finds. If a name isn't found, sign-up throws instead of enrolling the student in nothing. *Known risk:* a display-name change in Atlas would break sign-up until ScoreLab is updated. The fix is a stable subject `code` in Atlas (Atlas issue to be filed) that ScoreLab matches on instead of `name`. Stored enrollments are safe either way, because they hold IDs, not names.
+
+**When Atlas is unavailable:** ScoreLab never falls back to stale local content, because there is none (ADR-008). Each flow fails in the way that does no harm:
+- **Student sign-up** looks up Atlas subjects *before* creating the student profile, so an Atlas failure creates nothing. There are no half-made profiles with no test enrollment, and the parent can just submit again. *Gap:* the action doesn't catch the error yet, so the parent sees Next's generic error page instead of a "try again in a moment" message
+- **Parent dashboard** shows "Unavailable" in place of the test name and still renders everything else. Enrollments are read from ScoreLab's own database
+- **Cached reads** (taxonomy, question pools, scale tables) keep working from Redis until their TTL expires
+- **Test delivery and scoring** (#42, #44) are still to be designed for this case. A test already in progress must not lose answers that are staged in Redis
 
 **ACT Writing:** graded against Atlas's canonical `lookFor`/`points` for the prompt. ScoreLab has no local rubric override.
 
@@ -313,12 +324,14 @@ testAttempts
 └── linked to: studentAnswers
 
 studentAnswers
-├── id, attemptId, questionId, selectedChoiceId (Atlas IDs, by reference)
+├── id, attemptId, questionId (Atlas ID, by reference)
+├── selectedChoiceId (nullable, Atlas ID) OR responseText (nullable; Grid-In and Essay)
+│   CHECK: exactly one of the two is set
 ├── sectionId, domainId, questionType (Atlas reference snapshot taken at answer time)
 ├── isCorrect, timeSpentSeconds
 └── (no updatedAt — answers are immutable once submitted; written in one transaction at submission)
 
-**Staged submission pattern:** While a test is in progress, the student's in-flight answers are held in Redis (key: `test-attempt:{attemptId}:answers`, TTL: 4 hours). The student can change any answer freely until they click Submit. On Submit, a single PostgreSQL transaction writes all answers to `studentAnswers`, calculates section and composite scores, and marks the `testAttempt` as completed. Nothing is written to `studentAnswers` until that transaction fires. Once written, answers are immutable — no UPDATE or DELETE permitted, enforced the same way as messages (Prisma middleware + database-level trigger). If the Redis key expires before submission (student abandons mid-test), the attempt is marked ABANDONED and no answers are stored. The student may start a new attempt.
+**Staged submission pattern:** While a test is in progress, the student's in-flight answers are held in Redis (key: `test-attempt:{attemptId}:answers`, TTL: 4 hours). The student can change any answer freely until they click Submit. On Submit, a single PostgreSQL transaction writes all answers to `studentAnswers`, calculates section and composite scores, and marks the `testAttempt` as completed. Nothing is written to `studentAnswers` until that transaction fires. Once written, answers are immutable — no UPDATE or DELETE permitted, enforced the same way as messages (Prisma extension + database-level trigger, ADR-C007). If the Redis key expires before submission (student abandons mid-test), the attempt is marked ABANDONED and no answers are stored. The student may start a new attempt.
 
 videos
 ├── id, title, description, tutorUserId
@@ -334,7 +347,7 @@ messages
 ├── id, threadId, senderUserId, studentProfileId
 ├── body, sentAt
 └── NO updatedAt — immutable by design; no UPDATE or DELETE permitted
-    (enforced via Prisma middleware + database-level trigger)
+    (enforced via Prisma extension + database-level trigger, ADR-C007)
 
 messageThreads
 ├── id, studentProfileId, subject, createdAt, lastMessageAt
@@ -359,9 +372,9 @@ aiSessionMessages
 └── topicLockTriggered (boolean — true if guardrail fired on this turn)
 ```
 
-**Immutability enforcement for messages:**
-- Prisma middleware intercepts any `update` or `delete` operation on the `messages` table and throws before reaching the database
-- A database-level trigger (written in the migration) raises an exception on any `UPDATE` or `DELETE` on the `messages` table — two layers of protection
+**Immutability enforcement for messages and studentAnswers:**
+- A Prisma client extension (`app/lib/db.ts`; Prisma 7 removed `$use` middleware) intercepts any `update`/`updateMany`/`delete`/`deleteMany` on `Message` or `StudentAnswer` and throws before reaching the database
+- A database-level trigger (`scorelab_enforce_immutable`, created in the #52 migration) always rejects `UPDATE`, and rejects `DELETE` and `TRUNCATE` unless the transaction has run `SET LOCAL scorelab.coppa_purge = 'on'`. Only the COPPA account-deletion and data-retention purge paths may set it, so legally required deletion can cascade while every other delete is blocked (ADR-C007). Two layers of protection
 - This is documented in `security.md` as a compliance control
 
 ---
@@ -524,7 +537,7 @@ Cloudflare Stream ◄──── video upload/delivery (separate from AWS stack
 - **Next.js runs on Vercel** (ADR-002) — not ECS. Vercel handles preview deployments, CDN, and edge routing.
 - **Python AI service runs on ECS Fargate behind an internet-facing ALB** — required because Vercel serverless functions run outside the AWS VPC and cannot reach VPC-internal resources. The ALB is HTTPS-only. All requests require a valid `X-Internal-API-Key` header validated in FastAPI middleware before any route logic runs (see `fastapi-internal-api-key-pattern.md`).
 - **RDS Phase 0 caveat:** `publicly_accessible = true` so Vercel can reach it (see ADR-007 and Issue #28 for the pre-launch PgBouncer migration).
-- **ElastiCache Redis is VPC-private** — only ECS tasks can reach it. Vercel's Redis needs (rate limiting in Phase 4) will use Upstash, a serverless Redis designed for edge environments.
+- **ElastiCache Redis is VPC-private** — only ECS tasks can reach it. Vercel's Redis needs will use Upstash, a serverless Redis designed for edge environments. *Changed:* this was planned for Phase 4 rate limiting, but the Atlas cache (#53, ADR-C008) is a Phase 1 Next.js consumer, and production won't start without `REDIS_URL`. So a Vercel-reachable Redis has to be provisioned before Phase 1 ships to production.
 - RDS PostgreSQL with automated backups (daily) and point-in-time recovery
 - ACM for TLS — free, auto-renewing wildcard cert (`scorelab.com` + `*.scorelab.com`)
 - AWS Secrets Manager for all secrets; ECS task execution roles inject them as environment variables at launch
@@ -543,7 +556,8 @@ Cloudflare Stream ◄──── video upload/delivery (separate from AWS stack
 | Input validation | Zod schemas on all Next.js API route inputs; Pydantic on all Python service inputs |
 | SQL injection | Parameterized queries via Prisma — no string interpolation in queries |
 | XSS | React escapes output by default; Content-Security-Policy header set |
-| Message immutability | Prisma middleware + database trigger — two enforcement layers |
+| Message and answer immutability | Prisma extension + database trigger with a transaction-scoped COPPA purge opt-in — two enforcement layers (ADR-C007) |
+| Answer-key exposure | Allowlist `toPublicQuestion()` before any question reaches the browser; grading server-side |
 | AI topic abuse | Topic-lock enforced in system prompt; rejection events logged |
 | Subscription bypass | Server-side tier check on every gated API route — UI gating alone is not enforcement |
 | Video access | Signed, time-limited Cloudflare Stream URLs — sharing links gives temporary access only |

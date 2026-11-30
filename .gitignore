@@ -12,9 +12,10 @@ app/lib/generated/
 
 # Production builds
 app/build/
-ai-service/__pycache__/
-ai-service/*.pyc
-ai-service/*.pyo
+# Python bytecode, at any depth (a pattern with a slash, like
+# ai-service/__pycache__/, only matches that one folder)
+__pycache__/
+*.py[co]
 ai-service/.venv/
 ai-service/venv/
 

@@ -34,6 +34,7 @@ Two levels:
 | [ADR-C005](coding/ADR-C005-lazy-gmail-to-googleid-backfill.md) | Lazy gmail → googleId backfill on first student sign-in | Accepted | 2026-05-02 |
 | [ADR-C006](coding/ADR-C006-session-pack-quantity-in-metadata.md) | Store session pack quantity in Stripe Checkout metadata | Accepted | 2026-05-02 |
 | [ADR-C007](coding/ADR-C007-immutability-triggers-with-coppa-purge-opt-in.md) | Immutability triggers with a transaction-scoped COPPA purge opt-in | Accepted | 2026-11-28 |
+| [ADR-C008](coding/ADR-C008-node-redis-fail-open-atlas-cache.md) | node-redis client with a fail-open Atlas cache | Accepted | 2026-11-29 |
 
 ---
 

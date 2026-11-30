@@ -1,0 +1,140 @@
+{
+  "questions": [
+    {
+      "id": "q-act-alg-1",
+      "sectionId": "act-math",
+      "domainId": "act-math-algebra",
+      "questionType": "Multiple Choice",
+      "body": "What is the value of $8 + 5 \\times 2$?",
+      "explanation": "Multiplication comes before addition: $5 \\times 2 = 10$, then $8 + 10 = 18$.",
+      "difficulty": "ONE",
+      "active": true,
+      "points": 1,
+      "lookFor": null,
+      "answerChoices": [
+        { "id": "c-act-alg-1-a", "choiceLetter": "A", "body": "18", "isCorrect": true, "commonMistake": null },
+        { "id": "c-act-alg-1-b", "choiceLetter": "B", "body": "26", "isCorrect": false, "commonMistake": "Left-to-right evaluation, ignoring order of operations" },
+        { "id": "c-act-alg-1-c", "choiceLetter": "C", "body": "15", "isCorrect": false, "commonMistake": "Added all three numbers instead of multiplying" },
+        { "id": "c-act-alg-1-d", "choiceLetter": "D", "body": "80", "isCorrect": false, "commonMistake": "Multiplied all three numbers" }
+      ]
+    },
+    {
+      "id": "q-act-alg-2",
+      "sectionId": "act-math",
+      "domainId": "act-math-algebra",
+      "questionType": "Multiple Choice",
+      "body": "If $3x - 4 = 11$, what is $x$?",
+      "explanation": "Add 4 to both sides: $3x = 15$. Divide by 3: $x = 5$.",
+      "difficulty": "TWO",
+      "active": true,
+      "points": 1,
+      "lookFor": null,
+      "answerChoices": [
+        { "id": "c-act-alg-2-a", "choiceLetter": "A", "body": "$\\frac{7}{3}$", "isCorrect": false, "commonMistake": "Subtracted 4 instead of adding it to both sides" },
+        { "id": "c-act-alg-2-b", "choiceLetter": "B", "body": "5", "isCorrect": true, "commonMistake": null },
+        { "id": "c-act-alg-2-c", "choiceLetter": "C", "body": "15", "isCorrect": false, "commonMistake": "Stopped after isolating $3x$ without dividing by 3" },
+        { "id": "c-act-alg-2-d", "choiceLetter": "D", "body": "45", "isCorrect": false, "commonMistake": "Multiplied by 3 instead of dividing" }
+      ]
+    },
+    {
+      "id": "q-act-alg-3",
+      "sectionId": "act-math",
+      "domainId": "act-math-algebra",
+      "questionType": "Multiple Choice",
+      "body": "Which expression is equivalent to $2(x + 3)$?",
+      "explanation": "Distribute the 2 to both terms: $2x + 6$.",
+      "difficulty": "THREE",
+      "active": true,
+      "points": 1,
+      "lookFor": null,
+      "answerChoices": [
+        { "id": "c-act-alg-3-a", "choiceLetter": "A", "body": "$2x + 3$", "isCorrect": false, "commonMistake": "Distributed to the first term only" },
+        { "id": "c-act-alg-3-b", "choiceLetter": "B", "body": "$2x + 5$", "isCorrect": false, "commonMistake": "Added 2 to the constant instead of multiplying" },
+        { "id": "c-act-alg-3-c", "choiceLetter": "C", "body": "$2x + 6$", "isCorrect": true, "commonMistake": null },
+        { "id": "c-act-alg-3-d", "choiceLetter": "D", "body": "$x + 6$", "isCorrect": false, "commonMistake": "Distributed to the constant only" }
+      ]
+    },
+    {
+      "id": "q-act-geo-1",
+      "sectionId": "act-math",
+      "domainId": "act-math-geometry",
+      "questionType": "Grid-In",
+      "body": "A rectangle has length 7 and width 3. What is its area?",
+      "explanation": "Area is length times width: $7 \\times 3 = 21$. Accepted answers: 21.",
+      "difficulty": "ONE",
+      "active": true,
+      "points": 1,
+      "lookFor": null,
+      "answerChoices": []
+    },
+    {
+      "id": "q-act-writing-1",
+      "sectionId": "act-writing",
+      "domainId": "act-writing-essays",
+      "questionType": "Essay",
+      "body": "Should schools require community service for graduation? Take a position and support it with reasoning and examples.",
+      "explanation": "Strong essays state a clear position, address a counterargument, and support claims with specific examples.",
+      "difficulty": "THREE",
+      "active": true,
+      "points": 12,
+      "lookFor": "A clear thesis; engagement with at least one opposing perspective; specific supporting examples; logical organization; control of standard English conventions.",
+      "answerChoices": []
+    },
+    {
+      "id": "q-sat-rw-craft-1",
+      "sectionId": "sat-rw",
+      "domainId": "sat-rw-craft-structure",
+      "questionType": "Multiple Choice",
+      "body": "In the sentence \"The committee's decision was *tentative*, pending further review,\" the word *tentative* most nearly means:",
+      "explanation": "A decision pending further review is not final, so *tentative* means provisional.",
+      "difficulty": "TWO",
+      "active": true,
+      "points": 1,
+      "lookFor": null,
+      "answerChoices": [
+        { "id": "c-sat-rw-craft-1-a", "choiceLetter": "A", "body": "hesitant", "isCorrect": false, "commonMistake": "Chose the everyday sense of the word instead of reading the context" },
+        { "id": "c-sat-rw-craft-1-b", "choiceLetter": "B", "body": "provisional", "isCorrect": true, "commonMistake": null },
+        { "id": "c-sat-rw-craft-1-c", "choiceLetter": "C", "body": "unanimous", "isCorrect": false, "commonMistake": "Associated committee decisions with voting outcomes" },
+        { "id": "c-sat-rw-craft-1-d", "choiceLetter": "D", "body": "secret", "isCorrect": false, "commonMistake": "Inferred meaning from tone rather than the 'pending review' clue" }
+      ]
+    }
+  ],
+  "scaleTables": [
+    {
+      "id": "st-act-math-1",
+      "sectionId": "act-math",
+      "version": 1,
+      "effectiveFrom": "2026-01-01T00:00:00.000Z",
+      "active": false,
+      "entries": [
+        { "rawMin": 0, "rawMax": 29, "scaled": 18 },
+        { "rawMin": 30, "rawMax": 60, "scaled": 28 }
+      ]
+    },
+    {
+      "id": "st-act-math-2",
+      "sectionId": "act-math",
+      "version": 2,
+      "effectiveFrom": "2026-06-01T00:00:00.000Z",
+      "active": true,
+      "entries": [
+        { "rawMin": 0, "rawMax": 14, "scaled": 12 },
+        { "rawMin": 15, "rawMax": 29, "scaled": 19 },
+        { "rawMin": 30, "rawMax": 44, "scaled": 26 },
+        { "rawMin": 45, "rawMax": 60, "scaled": 33 }
+      ]
+    },
+    {
+      "id": "st-act-writing-1",
+      "sectionId": "act-writing",
+      "version": 1,
+      "effectiveFrom": "2026-01-01T00:00:00.000Z",
+      "active": true,
+      "entries": [
+        { "rawMin": 0, "rawMax": 4, "scaled": 4 },
+        { "rawMin": 5, "rawMax": 8, "scaled": 8 },
+        { "rawMin": 9, "rawMax": 12, "scaled": 12 }
+      ]
+    }
+  ]
+}

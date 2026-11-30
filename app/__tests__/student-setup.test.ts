@@ -5,7 +5,6 @@ vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/db", () => ({
   db: {
     studentProfile: { create: vi.fn() },
-    test: { findMany: vi.fn() },
     subscription: { create: vi.fn(), findFirst: vi.fn() },
   },
 }));
@@ -16,6 +15,12 @@ vi.mock("@/lib/stripe", () => ({
     },
   },
 }));
+// Real lookup against the fixture-backed FakeAtlasClient (no ATLAS_* env in
+// tests), wrapped in vi.fn so individual tests can simulate an Atlas outage.
+vi.mock("@/lib/atlas", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/atlas")>();
+  return { ...actual, getSubjectsByName: vi.fn(actual.getSubjectsByName) };
+});
 vi.mock("@/lib/dal", () => ({
   requireParentUser: vi.fn(),
 }));
@@ -24,9 +29,10 @@ const mockDb = await import("@/lib/db");
 const mockStripe = await import("@/lib/stripe");
 const mockNav = await import("next/navigation");
 const mockDal = await import("@/lib/dal");
+const mockAtlas = await import("@/lib/atlas");
 
 const studentCreate = mockDb.db.studentProfile.create as ReturnType<typeof vi.fn>;
-const testFindMany = mockDb.db.test.findMany as ReturnType<typeof vi.fn>;
+const getSubjectsByName = mockAtlas.getSubjectsByName as unknown as ReturnType<typeof vi.fn>;
 const subscriptionCreate = mockDb.db.subscription.create as ReturnType<typeof vi.fn>;
 const subscriptionFindFirst = mockDb.db.subscription.findFirst as ReturnType<typeof vi.fn>;
 const checkoutCreate = mockStripe.stripe.checkout.sessions.create as ReturnType<typeof vi.fn>;
@@ -63,7 +69,6 @@ function makeFormData(
 beforeEach(() => {
   vi.clearAllMocks();
   requireParentUser.mockResolvedValue(mockParent);
-  testFindMany.mockResolvedValue([]);
   studentCreate.mockResolvedValue(mockStudent);
   subscriptionCreate.mockResolvedValue({});
   subscriptionFindFirst.mockResolvedValue(null);
@@ -241,5 +246,28 @@ describe("createStudentProfile — Stripe customer resolution", () => {
     expect(checkoutCreate.mock.calls[0][0].metadata).toEqual({
       studentProfileId: "student_1",
     });
+  });
+});
+
+describe("createStudentProfile — Atlas test enrollment", () => {
+  it("enrolls the student using the Atlas subject ID, not the test name", async () => {
+    await createStudentProfile(idleState, makeFormData({ tests: ["ACT"] }));
+    expect(studentCreate.mock.calls[0][0].data.testEnrollments).toEqual({
+      create: [{ testId: "act" }],
+    });
+  });
+
+  it("enrolls in every selected test", async () => {
+    await createStudentProfile(idleState, makeFormData({ tests: ["ACT", "SAT"] }));
+    expect(studentCreate.mock.calls[0][0].data.testEnrollments).toEqual({
+      create: [{ testId: "act" }, { testId: "sat" }],
+    });
+  });
+
+  it("creates nothing when Atlas cannot resolve the tests", async () => {
+    getSubjectsByName.mockRejectedValueOnce(new Error("Atlas unreachable"));
+    await expect(createStudentProfile(idleState, makeFormData())).rejects.toThrow("Atlas unreachable");
+    expect(studentCreate).not.toHaveBeenCalled();
+    expect(subscriptionCreate).not.toHaveBeenCalled();
   });
 });

@@ -1,0 +1,46 @@
+{
+  "subjects": [
+    { "id": "act", "name": "ACT", "displayName": "ACT", "active": true },
+    { "id": "sat", "name": "SAT", "displayName": "SAT", "active": true }
+  ],
+  "sections": [
+    { "id": "act-math", "subjectId": "act", "name": "MATH", "displayName": "Math", "timeLimitMinutes": 60, "questionCount": 60 },
+    { "id": "act-english", "subjectId": "act", "name": "ENGLISH", "displayName": "English", "timeLimitMinutes": 45, "questionCount": 75 },
+    { "id": "act-reading", "subjectId": "act", "name": "READING", "displayName": "Reading", "timeLimitMinutes": 35, "questionCount": 40 },
+    { "id": "act-science", "subjectId": "act", "name": "SCIENCE", "displayName": "Science", "timeLimitMinutes": 35, "questionCount": 40 },
+    { "id": "act-writing", "subjectId": "act", "name": "WRITING", "displayName": "Writing", "timeLimitMinutes": 40, "questionCount": 1 },
+    { "id": "sat-math", "subjectId": "sat", "name": "MATH", "displayName": "Math", "timeLimitMinutes": 70, "questionCount": 44 },
+    { "id": "sat-rw", "subjectId": "sat", "name": "READING_WRITING", "displayName": "Reading and Writing", "timeLimitMinutes": 64, "questionCount": 54 }
+  ],
+  "domains": [
+    { "id": "act-math-number-quantity", "sectionId": "act-math", "name": "Number & Quantity", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-math-algebra", "sectionId": "act-math", "name": "Algebra", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-math-functions", "sectionId": "act-math", "name": "Functions", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-math-geometry", "sectionId": "act-math", "name": "Geometry", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-math-statistics-probability", "sectionId": "act-math", "name": "Statistics & Probability", "active": true, "supersededByDomainIds": [] },
+
+    { "id": "act-english-conventions", "sectionId": "act-english", "name": "Conventions of Standard English", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-english-production", "sectionId": "act-english", "name": "Production of Writing", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-english-knowledge", "sectionId": "act-english", "name": "Knowledge of Language", "active": true, "supersededByDomainIds": [] },
+
+    { "id": "act-reading-key-ideas", "sectionId": "act-reading", "name": "Key Ideas & Details", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-reading-craft-structure", "sectionId": "act-reading", "name": "Craft & Structure", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-reading-integration", "sectionId": "act-reading", "name": "Integration of Knowledge & Ideas", "active": true, "supersededByDomainIds": [] },
+
+    { "id": "act-science-interpretation", "sectionId": "act-science", "name": "Interpretation of Data", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-science-investigation", "sectionId": "act-science", "name": "Scientific Investigation", "active": true, "supersededByDomainIds": [] },
+    { "id": "act-science-models", "sectionId": "act-science", "name": "Evaluation of Models", "active": true, "supersededByDomainIds": [] },
+
+    { "id": "act-writing-essays", "sectionId": "act-writing", "name": "Essays", "active": true, "supersededByDomainIds": [] },
+
+    { "id": "sat-math-algebra", "sectionId": "sat-math", "name": "Algebra", "active": true, "supersededByDomainIds": [] },
+    { "id": "sat-math-advanced", "sectionId": "sat-math", "name": "Advanced Math", "active": true, "supersededByDomainIds": [] },
+    { "id": "sat-math-problem-solving", "sectionId": "sat-math", "name": "Problem-Solving & Data Analysis", "active": true, "supersededByDomainIds": [] },
+    { "id": "sat-math-geometry-trig", "sectionId": "sat-math", "name": "Geometry & Trigonometry", "active": true, "supersededByDomainIds": [] },
+
+    { "id": "sat-rw-information-ideas", "sectionId": "sat-rw", "name": "Information & Ideas", "active": true, "supersededByDomainIds": [] },
+    { "id": "sat-rw-craft-structure", "sectionId": "sat-rw", "name": "Craft & Structure", "active": true, "supersededByDomainIds": [] },
+    { "id": "sat-rw-expression", "sectionId": "sat-rw", "name": "Expression of Ideas", "active": true, "supersededByDomainIds": [] },
+    { "id": "sat-rw-conventions", "sectionId": "sat-rw", "name": "Standard English Conventions", "active": true, "supersededByDomainIds": [] }
+  ]
+}

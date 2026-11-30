@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAuthenticatedUser } from "@/lib/dal";
 import { db } from "@/lib/db";
+import { getAtlas } from "@/lib/atlas";
 import { TIER_LABELS } from "@/lib/subscription";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -11,11 +12,13 @@ export default async function DashboardPage() {
   const students = await db.studentProfile.findMany({
     where: { parentUserId: user.id },
     include: {
-      testEnrollments: { include: { test: true } },
+      testEnrollments: true,
       subscription: true,
     },
     orderBy: { createdAt: "asc" },
   });
+
+  const testNames = await getTestDisplayNames();
 
   return (
     <div className="min-h-screen bg-zinc-50 px-4 py-12">
@@ -63,7 +66,7 @@ export default async function DashboardPage() {
                     <p className="text-sm text-zinc-500">
                       Enrolled:{" "}
                       {student.testEnrollments.length > 0
-                        ? student.testEnrollments.map((e) => e.test.displayName).join(", ")
+                        ? student.testEnrollments.map((e) => testNames.get(e.testId) ?? "Unavailable").join(", ")
                         : "No tests yet"}
                     </p>
                     {student.gradeLevel && (
@@ -80,4 +83,16 @@ export default async function DashboardPage() {
       </div>
     </div>
   );
+}
+
+// Atlas subject ID -> display name. The dashboard degrades to "Unavailable"
+// rather than failing to render if Atlas is unreachable.
+async function getTestDisplayNames(): Promise<Map<string, string>> {
+  try {
+    const subjects = await getAtlas().getSubjects();
+    return new Map(subjects.map((s) => [s.id, s.displayName]));
+  } catch (err) {
+    console.error("[dashboard] Atlas subjects unavailable", err instanceof Error ? err.message : err);
+    return new Map();
+  }
 }

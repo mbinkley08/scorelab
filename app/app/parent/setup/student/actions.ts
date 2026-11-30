@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { requireParentUser } from "@/lib/dal";
 import { db } from "@/lib/db";
+import { getSubjectsByName } from "@/lib/atlas";
 import { stripe } from "@/lib/stripe";
 import { validateStudentForm, validateGmail } from "@/lib/student";
 import {
@@ -68,9 +69,9 @@ export async function createStudentProfile(
       })()
     : null;
 
-  const testRecords = await db.test.findMany({
-    where: { name: { in: tests } },
-  });
+  // Enrollments store the Atlas subject ID by reference (ADR-008). Resolved
+  // before the profile is created so an Atlas outage creates nothing.
+  const subjects = await getSubjectsByName(tests);
 
   const student = await db.studentProfile.create({
     data: {
@@ -80,7 +81,7 @@ export async function createStudentProfile(
       gradeLevel,
       gmail: gmail!,
       testEnrollments: {
-        create: testRecords.map((t) => ({ testId: t.id })),
+        create: subjects.map((s) => ({ testId: s.id })),
       },
     },
   });

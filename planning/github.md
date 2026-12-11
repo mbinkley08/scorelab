@@ -196,6 +196,7 @@ Configure in GitHub repository settings before the first commit:
 | Allow deletions | Disabled |
 
 Status checks required:
+- `nextjs / dependency-audit` (added in #55, ADR-C009; must also be added in GitHub settings)
 - `nextjs / lint-typecheck`
 - `nextjs / unit-tests`
 - `nextjs / integration-tests`

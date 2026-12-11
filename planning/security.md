@@ -348,7 +348,13 @@ frame-src https://js.stripe.com https://customer-*.cloudflarestream.com;
 - **Snyk:** Runs in CI on every PR. Build fails on high-severity CVEs. Medium-severity CVEs create GitHub Issues for review.
 - **Schedule:** Full Snyk scan runs weekly (cron in GitHub Actions) regardless of code changes — catches newly disclosed CVEs in unchanged dependencies.
 
-> **Status (2026-11-29):** only Dependabot (`.github/dependabot.yml`) is actually configured. No workflow runs Snyk or `npm audit` yet, which is how 3 critical production advisories (`next`, `next-auth`, `proxy-addr`) went unnoticed until a manual audit during #53. #55 fixes those and adds an `npm audit --omit=dev --audit-level=critical` gate to `nextjs.yml`. Snyk is still the target above; until it's wired in, the audit gate is the enforcing control.
+> **Status (2026-12-10):** Dependabot (`.github/dependabot.yml`) and an `npm audit` CI gate are configured. Snyk and the weekly scheduled scan are not wired in yet.
+>
+> - **History:** with no scan in CI, 4 critical and 19 high production advisories (including `next`, `next-auth`, `proxy-addr`) went unnoticed until a manual audit during #53
+> - **#55 cleared them:** production audit went from 35 findings to 0
+> - **The gate:** a `dependency-audit` job in `nextjs.yml` runs `npm audit --omit=dev --audit-level=high` and gates both deploy jobs (ADR-C009). #55 originally specified `critical`, and it was raised to `high` to match the policy above
+> - **Pinned transitive vulnerabilities** are fixed with scoped overrides (ADR-C010)
+> - Until Snyk is added, the audit gate is the enforcing control. It does not cover the Python AI service yet
 
 ---
 
@@ -361,7 +367,7 @@ frame-src https://js.stripe.com https://customer-*.cloudflarestream.com;
 | A03 Injection | Prisma parameterized queries; Zod + Pydantic validation on all inputs; plain text only in message bodies |
 | A04 Insecure Design | COPPA DOB gate in auth flow; immutability at DB layer; staged submission via Redis; rate limiting on AI sessions |
 | A05 Security Misconfiguration | Terraform-managed infrastructure (no manual console changes); security headers set; CSP configured; no debug endpoints in production |
-| A06 Vulnerable & Outdated Components | Dependabot + Snyk in CI; build fails on high-severity CVEs; weekly full scan |
+| A06 Vulnerable & Outdated Components | Dependabot; `npm audit --omit=dev --audit-level=high` gates Next.js deploys (ADR-C009); scoped overrides for pinned transitive CVEs (ADR-C010); Snyk and weekly full scan planned |
 | A07 Auth & Identification Failures | Google OAuth2 (no passwords); httpOnly JWT cookie; NextAuth.js CSRF protection; no password reset flow (nothing to reset) |
 | A08 Software & Data Integrity | Stripe webhook signature verification; Terraform state locking (DynamoDB); migration files never modified after apply |
 | A09 Security Logging & Monitoring | Structured logging in CloudWatch; topic-lock event logging; AI session cost logging; Sentry error tracking; billing event audit trail |

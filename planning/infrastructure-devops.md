@@ -26,7 +26,7 @@ All services run locally via Docker Compose. No cloud resources are needed for d
 services:
   app:          # Next.js (port 3000)
   ai-service:   # Python/FastAPI (port 8000)
-  db:           # PostgreSQL 16 (port 5432)
+  postgres:     # PostgreSQL 16 (port 5432)
   redis:        # Redis 7 (port 6379)
 ```
 
@@ -41,16 +41,20 @@ netstat -ano | findstr :3000   # find the PID
 taskkill /PID <PID> /F         # kill it
 ```
 
-Start ScoreLab:
+Start ScoreLab for day-to-day development (start only the backing services, then run Next.js on the host):
 
 ```powershell
 cd C:\Users\mbink\IdeaProjects\ScoreLab
-docker compose up -d
+docker compose up -d postgres redis
 cd app
 npm run dev
 ```
 
-Then visit `http://localhost:3000`.
+Then visit `http://localhost:3000`. **Check the port in the `npm run dev` startup output.** If it says 3001, something else owns 3000 and Google sign-in will silently bounce back to the login page.
+
+Do **not** run plain `docker compose up -d` before `npm run dev`. It also starts the `app` container on port 3000, so the dev server moves to 3001. Google then sends the OAuth callback (`NEXTAUTH_URL`) to the container, a separate older copy of the app, and sign-in never completes. See `learnings/nextauth-url-port-mismatch.md`. Plain `docker compose up` is only for running the full stack in containers. If the `app` container is already running: `docker compose stop app`.
+
+Until #57 adds a sign-out button, sign out at `http://localhost:3000/api/auth/signout` to switch between parent and student accounts.
 
 To generate `NEXTAUTH_SECRET` on Windows (no openssl available):
 
@@ -105,6 +109,7 @@ One GitHub Actions workflow per service. Per best-practices.md — a change to t
 **Triggers:** Push to `main` where `app/**` files changed; pull requests targeting `main`
 
 **Stages:**
+0. Dependency audit (`npm audit --omit=dev --audit-level=high`), a separate job that runs in parallel and gates both deploy jobs (ADR-C009)
 1. ESLint + TypeScript type check (`tsc --noEmit`)
 2. Unit tests (Vitest)
 3. Integration tests (against PostgreSQL service container in CI runner)

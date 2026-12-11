@@ -179,13 +179,15 @@ PRs are not required for solo work in V1 — direct commits to `main` are accept
 - PR title matches the work being done (not the issue title verbatim if the issue title is vague)
 - PR description includes `closes #N` so the issue auto-closes on merge
 - Vercel creates a preview deployment automatically for every PR — use it to verify UI changes before merging
-- CI must pass before merge (enforced via branch protection)
+- CI must pass before merge (to be enforced via branch protection once #58 lands; until then, check that CI is green manually before merging)
 
 ---
 
 ## Branch Protection (`main`)
 
-Configure in GitHub repository settings before the first commit:
+> **Status (2026-12-10): NOT ENFORCED.** The repo is private on GitHub's free plan, which doesn't enforce branch protection or rulesets (API: `403 Upgrade to GitHub Pro or make this repository public`). Nothing below has been active since Phase 0. Merges and direct pushes to `main` are currently unguarded. Deploys are still gated, because the deploy jobs `need` the CI jobs. **#58** upgrades to GitHub Pro and applies this configuration, and must be done before Phase 1 closes. Making the repo public was ruled out (real product, minors' data).
+
+Target configuration (applied via a branch ruleset in #58):
 
 | Rule | Setting |
 |---|---|
@@ -195,15 +197,18 @@ Configure in GitHub repository settings before the first commit:
 | Allow force pushes | Disabled |
 | Allow deletions | Disabled |
 
-Status checks required:
-- `nextjs / lint-typecheck`
-- `nextjs / unit-tests`
-- `nextjs / integration-tests`
-- `ai-service / lint`
-- `ai-service / unit-tests`
-- `ai-service / integration-tests`
+Status checks required (workflow / job, from `nextjs.yml` and `ai-service.yml`):
+- `nextjs` / `dependency-audit` (added in #55, ADR-C009)
+- `nextjs` / `lint-typecheck`
+- `nextjs` / `unit-tests`
+- `nextjs` / `integration-tests`
+- `ai-service` / `lint`
+- `ai-service` / `unit-tests`
+- `ai-service` / `integration-tests`
 
-Note: not all checks run on every PR (only if the relevant service files changed — see CI/CD workflow triggers in `infrastructure-devops.md`). Branch protection requires only the checks that ran to pass; skipped checks do not block merge.
+**Gotchas to resolve in #58:**
+- **Required checks match on the job's display `name:`, not the workflow/job ID.** Both workflows currently have jobs named `Unit tests` and `Integration tests`, so a required `Unit tests` check is ambiguous. Give every job a unique display name before requiring them.
+- **Skipped workflows block merges.** Both workflows use `paths:` filters. A required check whose workflow didn't run stays "Expected" and **blocks the merge**. It isn't treated as passing. (An earlier version of this doc said skipped checks don't block; that was wrong.) #58 picks a fix, such as an always-run gate job or no path filter on `pull_request`, and records it in a coding ADR.
 
 ---
 

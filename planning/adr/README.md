@@ -35,6 +35,8 @@ Two levels:
 | [ADR-C006](coding/ADR-C006-session-pack-quantity-in-metadata.md) | Store session pack quantity in Stripe Checkout metadata | Accepted | 2026-05-02 |
 | [ADR-C007](coding/ADR-C007-immutability-triggers-with-coppa-purge-opt-in.md) | Immutability triggers with a transaction-scoped COPPA purge opt-in | Accepted | 2026-11-28 |
 | [ADR-C008](coding/ADR-C008-node-redis-fail-open-atlas-cache.md) | node-redis client with a fail-open Atlas cache | Accepted | 2026-11-29 |
+| [ADR-C009](coding/ADR-C009-ci-dependency-audit-gate.md) | CI dependency audit gate: production-only, fail on high | Accepted | 2026-12-10 |
+| [ADR-C010](coding/ADR-C010-scoped-override-for-pinned-transitive-vulnerability.md) | Scoped npm override for a pinned vulnerable transitive dependency | Accepted | 2026-12-10 |
 
 ---
 

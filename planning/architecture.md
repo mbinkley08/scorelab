@@ -485,12 +485,13 @@ One GitHub Actions workflow per service. Per best-practices.md.
 ```
 
 **Pipeline stages (Next.js):**
-1. ESLint + TypeScript type check
-2. Unit tests (Vitest)
-3. Integration tests (against real PostgreSQL via Docker service in CI)
-4. Build (`next build`)
-5. Push Docker image to ECR (or deploy to Vercel)
-6. Deploy to staging on merge to `main`; deploy to production on release tag
+1. Dependency audit (`npm audit --omit=dev --audit-level=high`), a separate job that gates both deploys (ADR-C009)
+2. ESLint + TypeScript type check
+3. Unit tests (Vitest)
+4. Integration tests (against real PostgreSQL via Docker service in CI)
+5. Build (`next build`)
+6. Push Docker image to ECR (or deploy to Vercel)
+7. Deploy to staging on merge to `main`; deploy to production on release tag
 
 **Pipeline stages (Python/FastAPI):**
 1. Ruff lint + format check
@@ -562,7 +563,7 @@ Cloudflare Stream ◄──── video upload/delivery (separate from AWS stack
 | Subscription bypass | Server-side tier check on every gated API route — UI gating alone is not enforcement |
 | Video access | Signed, time-limited Cloudflare Stream URLs — sharing links gives temporary access only |
 | LLM cost abuse | Per-user session rate limits in Redis; session cost logging in database |
-| Dependency vulnerabilities | Dependabot + Snyk in CI; build fails on high-severity CVEs |
+| Dependency vulnerabilities | Dependabot; `npm audit --omit=dev --audit-level=high` CI gate blocks deploys (ADR-C009); Snyk planned |
 | IAM | Least-privilege; Next.js task role cannot read AI service secrets; Python task role cannot read Stripe keys |
 | Atlas access | Service-to-service API key required on every request; ScoreLab's key is scoped read-only (no question-content write access) |
 

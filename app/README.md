@@ -8,18 +8,21 @@ Full-stack Next.js application (App Router). Handles all frontend UI and interna
 
 ```
 npm install
-cp ../.env.example ../.env
+cp ../.env.example .env
 # fill in .env values
+docker compose -f ../docker-compose.yml up -d postgres redis
 npm run dev
 ```
 
-App runs at `http://localhost:3000`.
+App runs at `http://localhost:3000`. If `npm run dev` reports port 3001, something else (often the Compose `app` container) owns 3000, and Google sign-in won't work. Stop it with `docker compose stop app`.
 
 ---
 
 ## Environment variables
 
 All required variables are documented in `../.env.example` at the repo root.
+
+There are two `.env` files. `app/.env` is read by `npm run dev`, Prisma, and the tests. The repo-root `.env` is read by Docker Compose (`env_file`). Keep both in sync when you add a variable.
 
 ---
 

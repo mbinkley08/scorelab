@@ -38,4 +38,4 @@ Issue #55 originally specified `--audit-level=critical`.
 ## Tradeoffs
 - **Builds can fail with no code change.** A new advisory against an existing dependency turns the next run red. That's the point, but it can block an unrelated PR until the dependency is fixed
 - **Some fixes need upstream releases.** When a parent package pins a vulnerable version, the fix is an override (ADR-C010) or a wait. If a high has no fix at all, the documented escape hatch is to lower the level temporarily in a commit that links an issue, never to delete the job
-- **Branch protection must list the check.** `nextjs / dependency-audit` has to be added to the required status checks in GitHub settings (`github.md`) to block merges, not just deploys
+- **Blocks deploys, not merges, for now.** Branch protection isn't enforced on the free GitHub plan for private repos, so a red audit can't block a merge yet. #58 (GitHub Pro plus a `main` ruleset, before Phase 2) adds the job as a required check. Until then, the deploy `needs` is the only enforcement

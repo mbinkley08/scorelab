@@ -165,7 +165,8 @@ Combines infrastructure + Anthropic + TTS. Does not include one-time setup costs
 | AWS infrastructure | ~$80 (reduced: no CDN load, minimal compute) |
 | Anthropic (dev/testing) | ~$20 |
 | TTS (dev/testing) | ~$5 |
-| **Total** | **~$105/month** |
+| GitHub Pro (planned, #58; required to enforce branch protection on a private repo; covers Atlas and Sauron too) | ~$4 |
+| **Total** | **~$109/month** |
 
 ### Launch (~50 paying users, ~20 on AI tier)
 

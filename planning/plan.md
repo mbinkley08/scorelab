@@ -60,10 +60,11 @@ A parent can visit the site, read what it is, sign up with Google, hit the COPPA
 - Diagnostic results stored per student per attempt: every answer (correct/incorrect), time spent, domain, question type
 - Results dashboard: section scores, domain breakdown (bar charts or equivalent), question-type breakdown, strengths highlighted, gaps highlighted
 - Tutor results view: same data as student/parent view, formatted for session prep
+- Branch protection enforced on `main` (#58): GitHub Pro upgrade, unique CI job names, and a ruleset requiring PRs and passing checks. Found in #55 that protection had never been enforced on the free plan. Must land before Phase 2 begins
 
 ### Definition of Done
 
-A subscribed student can be enrolled in ACT and/or SAT, complete the full diagnostic pre-test for each enrolled test, and see a clear results breakdown by section, domain, and question type. The tutor can view the same results for any student.
+A subscribed student can be enrolled in ACT and/or SAT, complete the full diagnostic pre-test for each enrolled test, and see a clear results breakdown by section, domain, and question type. The tutor can view the same results for any student. Branch protection on `main` is enforced, so a PR with failing CI cannot be merged.
 
 ---
 
